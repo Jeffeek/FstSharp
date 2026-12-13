@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/SolutionFiles/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="FstSharp.sln.DotSettings" />
+    <File Path="FstSharp.sln.DotSettings.user" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/FstSharp/FstSharp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FstSharp.Tests/FstSharp.Tests.csproj" />
+    <Project Path="tests/FstSharp.StressTests/FstSharp.StressTests.csproj" />
+    <Project Path="tests/FstSharp.AotSmoke/FstSharp.AotSmoke.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/FstSharp.Benchmarks/FstSharp.Benchmarks.csproj" />
+  </Folder>
+</Solution>

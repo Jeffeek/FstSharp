@@ -1,0 +1,131 @@
+# FstSharp Architecture
+
+## Binary format v1
+
+All integers are little-endian. N is the file length; offsets are from the start of the file.
+
+### File layout
+
+| Region | Offset | Size |
+|---|---|---|
+| Header | 0 | 8 |
+| Body (nodes) | 8 | N - 28 |
+| Footer | N - 20 | 20 |
+
+Minimum file size is 28 (empty body).
+
+### Header
+
+| Offset | Field | Type | Value |
+|---|---|---|---|
+| 0 | magic | 4 bytes | ASCII `FSTS` |
+| 4 | version | u16 | 1 |
+| 6 | flags | u16 | bit0 = HasOutputs (map); all other bits must be 0 |
+
+### Footer
+
+| Offset | Field | Type | Value |
+|---|---|---|---|
+| N - 20 | keyCount | u64 | number of keys |
+| N - 12 | rootAddr | u64 | 0 (EMPTY) or in [8, N - 20) |
+| N - 4 | crc32c | u32 | CRC32C over bytes [0, N - 4) |
+
+CRC32C is Castagnoli, init 0xFFFFFFFF, final xor 0xFFFFFFFF, unmasked (check value of `123456789` is 0xE3069283). The writer computes it over [0, N - 4); it is checked only by an explicit `Verify()`. Opening a file is O(1).
+
+### Addresses
+
+- Address 0 is EMPTY: an implicit final node with no transitions and final output 0. It occupies no bytes; the header guarantees no real node lives there.
+- A node's address is the offset of its LAST byte (the state byte). Nodes are decoded backward from it.
+- Children are always written before parents, so every target address is < the node's start offset.
+
+### Common inputs
+
+A 256-entry rank table orders bytes by frequency. A byte's index is rank + 1 if rank < 63, else 0. Indices 1..63 live in the low 6 bits of the state byte. Index 0 means the raw input byte is stored explicitly in the byte just below the state byte (`[input?]` below).
+
+### Pack byte
+
+| Bits | Name | Meaning |
+|---|---|---|
+| 7..4 | tsize | delta width in bytes, 0..8 |
+| 3..0 | osize | output width in bytes, 0..8 |
+
+- osize 0: no outputs are stored; all outputs are 0.
+- tsize 0 is legal only in OneTrans and means the target is EMPTY.
+
+### Deltas
+
+Stored delta = nodeAddr - targetAddr. Delta 0 means the target is EMPTY.
+
+### Node layouts
+
+Fields are listed LOW -> HIGH address; the state byte is always last.
+
+| Kind | State byte | Fields |
+|---|---|---|
+| OneTransNext | `0b11iiiiii` | [input?] [state] |
+| OneTrans | `0b10iiiiii` | [output: osize] [delta: tsize] [pack] [input?] [state] |
+| AnyTrans | `0b0Fcccccc` | [finalOutput: osize] [outputs: n * osize] [deltas: n * tsize] [inputs: n] [pack] [count?] [state] |
+
+- OneTransNext: never final, output 0, one transition whose target is the node immediately preceding it (targetAddr = nodeStart - 1).
+- OneTrans: never final, one transition.
+- AnyTrans: used for final nodes, n == 0, or n >= 2. F = final. finalOutput is present iff F and osize > 0. Outputs, deltas and inputs are in ascending input order; inputs are contiguous.
+- AnyTrans count: c = n when n is 1..63. Otherwise c = 0 and a count byte v sits between pack and state, with n = (v == 1 ? 256 : v).
+
+### Transition lookup (AnyTrans)
+
+The inputs field is contiguous and ascending. The threshold T is 16 (`VectorThreshold` in `Node.cs`).
+
+| n | Strategy |
+|---|---|
+| < 16 (or no `Vector128` acceleration) | linear scan with early exit |
+| >= 16 | `Vector128<byte>` compares |
+| >= 32 and `Vector256.IsHardwareAccelerated` | `Vector256<byte>` compares |
+
+Each step compares a vector against the broadcast input, takes `ExtractMostSignificantBits` and resolves the first hit with `BitOperations.TrailingZeroCount`. The tail uses an overlapping last-vector load that ends exactly at inputsStart + n. Loads never leave [inputsStart, inputsStart + n).
+
+Why: measured on a Ryzen 9 9950X, the scalar scan ties the vector code at n = 8 and loses from n = 16 (2.3 ns vs 0.5 ns). `MemoryExtensions.IndexOf` is faster than scalar from n = 16 but the hand-written vector code beats it by 19% to 54% at every n >= 16, so the vector code ships. Numbers are in BENCHMARKS.md.
+
+### Corruption contract
+
+All of the following throw `InvalidDataException`; readers never perform an out-of-range read:
+
+- file shorter than 28 bytes;
+- bad magic, version != 1, or any unknown flag bit;
+- rootAddr not 0 and not in [8, N - 20);
+- any node field reaching below offset 8 (into the header);
+- any transition target >= the node's start offset.
+
+The full CRC check runs only in an explicit `Verify()`.
+
+## Data access
+
+- All readers take `FstBytes`, a `ref struct` view with a `ulong` length. `Slice` checks `offset <= Length && (ulong)length <= Length - offset`, so the check itself cannot overflow, and the throw helper is `[DoesNotReturn]` and `NoInlining`. Files of any size are addressable.
+- `Open(ReadOnlyMemory<byte>)` builds the view from `Memory.Span` on every call. Nothing is pinned, and the caller keeps the memory alive and unchanged.
+- `OpenFile(path)` opens the file with `FileShare.Read` and maps it read-only. It acquires the view pointer once and keeps it until `Dispose`. Opening does no checksum pass.
+- Disposal: `Dispose` is idempotent and releases the pointer, the view and the file, so the file can be deleted right after. Every member except `Count` then throws `ObjectDisposedException`. Dispose all cursors first.
+- Limitation: reads do not ref-count the handle, so disposing while another thread reads is undefined. Add `SafeHandle` AddRef/Release around reads if that case must be supported.
+- Relocation: node targets are stored as deltas relative to the node, so a body moved by any offset stays valid once `rootAddr` is shifted and the CRC is recomputed. The tests use this to put the body past 3 GiB.
+
+## Streaming
+
+Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in the [package README](../src/FstSharp/README.md#streaming). The type is not named `FstStream` because CA1711 rejects type names ending in `Stream`.
+
+- Order: an explicit DFS stack of frames (node address, output sum, automaton state, next transition index). A node's final key is emitted before its transitions, and transitions are visited in ascending input order, so keys come out in ascending byte order with the empty key first.
+- Seek: each frame carries `LowerTight` (the path so far equals the `from` prefix) and `UpperTight` (it equals the `to` prefix). A lower-tight frame starts at `Node.LowerBound(from[depth])`, a binary search over the inputs, and does not emit its own final key while `from` is longer than the path. Only the frame on the exact `from` byte stays tight, so a seek touches one node per byte of `from`.
+- End bound: in an upper-tight frame, an input above `to[depth]`, or equal to the last byte of `to`, means every remaining key is >= `to`, so the cursor clears its stack and stops instead of scanning on.
+- Prefix: `StreamPrefix(p)` is `[p, successor(p))`. The successor drops trailing `0xFF` bytes and increments the last remaining byte; an empty or all-`0xFF` prefix has no successor and becomes `StreamFrom(p)`.
+- Automata: `TAutomaton` and `TState` are struct-constrained generics, so the JIT specializes the loop and devirtualizes and inlines `Accept`/`CanMatch`/`IsMatch`; `AlwaysMatch` costs nothing. `CanMatch == false` skips the whole subtree.
+- Ownership: the cursor is a `ref struct`, so it cannot escape the stack or outlive the file span. The key buffer, frame stack and copied bounds are rented from `ArrayPool` and doubled on demand; `Dispose` returns them and resets the cursor. `Key` aliases the pooled key buffer, so it is only valid until the next `MoveNext`/`Dispose`.
+- Corruption: node decoding throws `InvalidDataException`, and a stack deeper than the file length throws too, so a cyclic or bogus file cannot loop forever.
+
+### Builder and registry (later slices)
+
+- Daciuk-style incremental construction with a stack of unfinished nodes for the current key prefix.
+- Outputs are `ulong`. A shared prefix keeps the min of the outputs along it; the remainder is pushed down to later transitions or the final output.
+- Keys must be strictly ascending; an out-of-order or duplicate key throws `ArgumentException`.
+- NodeRegistry: 10_000 rows x 2 cells with per-row LRU. Hash is FNV-1a over u64 words: final, finalOutput, then input, output and target for each transition.
+- A bounded registry yields a near-minimal FST; rows = 0 means exact minimization.
+
+### Attribution
+
+The COMMON_INPUTS / COMMON_INPUTS_INV tables come from [BurntSushi/fst](https://github.com/BurntSushi/fst) `src/raw/common_inputs.rs` (MIT).

@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+jobs:
+  build:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            rid: linux-x64
+            exe: ""
+          - os: windows-latest
+            rid: win-x64
+            exe: .exe
+          - os: macos-latest
+            rid: osx-arm64
+            exe: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore
+      - run: dotnet build -c Release --no-restore
+      - run: dotnet test -c Release --no-build --project tests/FstSharp.Tests
+      - name: Publish AOT smoke
+        run: dotnet publish tests/FstSharp.AotSmoke -c Release -r ${{ matrix.rid }} -p:PublishAot=true -p:TreatWarningsAsErrors=true -o aot-out
+      - name: Run AOT smoke
+        shell: bash
+        run: ./aot-out/FstSharp.AotSmoke${{ matrix.exe }}
+
+  stress:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test -c Release --project tests/FstSharp.StressTests --filter-trait "Category=Stress" --ignore-exit-code 8

@@ -1,0 +1,52 @@
+# FstSharp
+
+## Opening a file
+
+`OpenFile` memory-maps the file read-only in constant time, with no checksum pass. Dispose the instance to release the mapping.
+
+```csharp
+using FstMap map = FstMap.OpenFile("words.fst");
+if (map.TryGetValue("banana"u8, out ulong value))
+{
+    Use(value);
+}
+
+map.Verify(); // optional full CRC32C check
+```
+
+- The file must stay unchanged while it is open. It is opened with read sharing only.
+- After `Dispose`, every member except `Count` throws `ObjectDisposedException`. Dispose cursors first, and do not dispose while another thread is reading.
+- `FstSet.OpenFile` works the same way. `Open(ReadOnlyMemory<byte>)` reads from memory you already hold.
+
+## Streaming
+
+`FstMap` and `FstSet` stream their keys in ascending byte order through `FstCursor<TAutomaton, TState>`, a `ref struct` that reads the file in place and does not allocate per key.
+
+| Method | Keys |
+|---|---|
+| `Stream()` | all |
+| `StreamFrom(from)` | `[from, infinity)` |
+| `StreamRange(from, to)` | `[from, to)`; empty when `to <= from` |
+| `StreamPrefix(prefix)` | starting with `prefix`, including `prefix` itself |
+| `Search<TAutomaton, TState>(automaton[, from, to])` | accepted by the automaton, optionally within `[from, to)` |
+
+```csharp
+FstCursor<AlwaysMatch, AlwaysMatch> cursor = map.StreamPrefix("b"u8);
+try
+{
+    while (cursor.MoveNext())
+    {
+        Use(cursor.Key, cursor.Value);
+    }
+}
+finally
+{
+    cursor.Dispose();
+}
+```
+
+- `Key` aliases an internal buffer and is valid only until the next `MoveNext` or `Dispose`. Copy it to keep it.
+- `Dispose` returns pooled buffers. The file must stay unchanged until then.
+- The lower bound is a seek, not a scan: it descends straight to `from`.
+- Implement `IAutomaton<TState>` as a struct so the traversal is specialized for it. `CanMatch` returning false prunes the whole subtree.
+- A corrupt file surfaces as `InvalidDataException` from `MoveNext`.

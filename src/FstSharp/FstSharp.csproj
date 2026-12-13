@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageId>FstSharp</PackageId>
+    <Description>Finite state transducer library for .NET. Dependency-free and AOT-compatible.</Description>
+    <Authors>Mikhail Ilyushin</Authors>
+    <Copyright>Copyright (c) 2026 Mikhail Ilyushin</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>fst;finite-state-transducer;automata</PackageTags>
+    <RepositoryUrl>https://github.com/FstSharp/FstSharp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <InternalsVisibleTo Include="FstSharp.Tests" />
+    <InternalsVisibleTo Include="FstSharp.Benchmarks" />
+  </ItemGroup>
+</Project>
