@@ -10,5 +10,6 @@
     <ProjectReference Include="..\..\src\FstSharp\FstSharp.csproj" />
     <Using Include="Xunit" />
     <Compile Include="..\FstSharp.Tests\Io\Relocation.cs" Link="Io\Relocation.cs" />
+    <Compile Include="..\FstSharp.Tests\Io\ReadOracle.cs" Link="Io\ReadOracle.cs" />
   </ItemGroup>
 </Project>

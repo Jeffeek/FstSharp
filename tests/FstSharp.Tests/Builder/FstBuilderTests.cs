@@ -165,6 +165,7 @@ public sealed class FstBuilderTests
     {
         Assert.Throws<ArgumentNullException>(static () => new FstBuilder(null!, true));
         Assert.Throws<ArgumentOutOfRangeException>(static () => new FstBuilder(new MemoryStream(), true, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(static () => new FstBuilder(new MemoryStream(), true, Array.MaxLength / 2 + 1));
         Assert.Throws<ArgumentException>(static () => new FstBuilder(new MemoryStream(new byte[1], writable: false), true));
     }
 }

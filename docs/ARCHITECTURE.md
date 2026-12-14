@@ -103,6 +103,7 @@ The full CRC check runs only in an explicit `Verify()`.
 - `Open(ReadOnlyMemory<byte>)` builds the view from `Memory.Span` on every call. Nothing is pinned, and the caller keeps the memory alive and unchanged.
 - `OpenFile(path)` opens the file with `FileShare.Read` and maps it read-only. It acquires the view pointer once and keeps it until `Dispose`. Opening does no checksum pass.
 - Disposal: `Dispose` is idempotent and releases the pointer, the view and the file, so the file can be deleted right after. Every member except `Count` then throws `ObjectDisposedException`. Dispose all cursors first.
+- Concurrency: after open nothing mutable is shared on the read path, so any number of threads may call lookups and create cursors on one instance without locks. Each `FstCursor` owns pooled buffers and a stack and is single-threaded; give every thread its own. `Dispose` must not race any read.
 - Limitation: reads do not ref-count the handle, so disposing while another thread reads is undefined. Add `SafeHandle` AddRef/Release around reads if that case must be supported.
 - Relocation: node targets are stored as deltas relative to the node, so a body moved by any offset stays valid once `rootAddr` is shifted and the CRC is recomputed. The tests use this to put the body past 3 GiB.
 

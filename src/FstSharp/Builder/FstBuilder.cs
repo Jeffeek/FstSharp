@@ -19,11 +19,12 @@ public sealed class FstBuilder : IDisposable
     /// <param name="output">The destination stream. It is never seeked, closed or disposed by the builder.</param>
     /// <param name="hasOutputs">True to build a map with <see cref="ulong"/> values; false to build a set.</param>
     /// <param name="registryRows">Rows of the bounded node registry (two cells each). Zero selects an unbounded registry that yields the minimal FST.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="registryRows"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="registryRows"/> is negative or greater than <see cref="Array.MaxLength"/> / 2, the most rows whose two cells each fit in one array.</exception>
     public FstBuilder(Stream output, bool hasOutputs, int registryRows = 10_000)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentOutOfRangeException.ThrowIfNegative(registryRows);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(registryRows, Array.MaxLength / 2);
         if (!output.CanWrite)
         {
             throw new ArgumentException("The stream must be writable.", nameof(output));

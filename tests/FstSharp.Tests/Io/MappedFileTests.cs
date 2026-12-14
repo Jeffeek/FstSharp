@@ -10,7 +10,7 @@ public sealed class MappedFileTests
 
     private static int Compare(byte[] x, byte[] y) => x.AsSpan().SequenceCompareTo(y);
 
-    private static SortedDictionary<byte[], ulong> RandomEntries(int count, int seed)
+    internal static SortedDictionary<byte[], ulong> RandomEntries(int count, int seed)
     {
         var random = new Random(seed);
         var entries = new SortedDictionary<byte[], ulong>(Comparer<byte[]>.Create(Compare));
@@ -34,7 +34,7 @@ public sealed class MappedFileTests
         return entries;
     }
 
-    private static byte[] Build(SortedDictionary<byte[], ulong> entries, bool hasOutputs)
+    internal static byte[] Build(SortedDictionary<byte[], ulong> entries, bool hasOutputs)
     {
         using var stream = new MemoryStream();
         using (var builder = new FstBuilder(stream, hasOutputs))
@@ -63,7 +63,7 @@ public sealed class MappedFileTests
         }
     }
 
-    private static void WithTempFile(byte[] contents, Action<string> body) => WithTempPath(path =>
+    internal static void WithTempFile(byte[] contents, Action<string> body) => WithTempPath(path =>
     {
         File.WriteAllBytes(path, contents);
         body(path);
@@ -295,7 +295,7 @@ public sealed class MappedFileTests
             });
     }
 
-    private static ulong Touch(FstMap map, byte[][] keys)
+    private static ulong Touch(FstMap map, IEnumerable<byte[]> keys)
     {
         ulong sum = 0;
         foreach (byte[] key in keys)
@@ -322,13 +322,9 @@ public sealed class MappedFileTests
         return sum;
     }
 
-    private static ulong Touch(FstSet set, byte[][] keys)
+    private static ulong Touch(FstSet set, IEnumerable<byte[]> keys)
     {
-        ulong sum = 0;
-        foreach (byte[] key in keys)
-        {
-            sum += set.Contains(key) ? 1UL : 0;
-        }
+        ulong sum = keys.Aggregate<byte[], ulong>(0, (current, key) => current + (set.Contains(key) ? 1UL : 0));
 
         FstCursor<AlwaysMatch, AlwaysMatch> cursor = set.Stream();
         try

@@ -265,7 +265,7 @@ public sealed class FstCursorTests
         }
     }
 
-    private static void CountCapped(FstCursor<AlwaysMatch, AlwaysMatch> cursor, int cap)
+    internal static void CountCapped(FstCursor<AlwaysMatch, AlwaysMatch> cursor, int cap)
     {
         try
         {
