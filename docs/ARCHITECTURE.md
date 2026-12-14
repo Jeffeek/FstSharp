@@ -142,3 +142,14 @@ The COMMON_INPUTS / COMMON_INPUTS_INV tables come from [BurntSushi/fst](https://
 - Bytes: the cursor feeds bytes, so `State` carries the DFA state, a partial codepoint and the number of pending continuation bytes. Lead bytes 0x80-0xC1 and 0xF5-0xFF, a non-continuation byte inside a sequence, overlongs, surrogates and values above 0x10FFFF go to `default(State)`, which is dead. `IsMatch` also requires no pending bytes, so truncated keys fail.
 - Sharing: the tables are immutable and reads allocate nothing, so one instance serves any number of threads.
 - Why not Schulz-Mihov: the parametric DFA skips per-query construction but needs large precomputed tables per distance and extra work for Unicode. As in BurntSushi/fst, eager per-query construction is simpler and fast enough for practical distances (see [BENCHMARKS.md](BENCHMARKS.md#levenshtein)).
+
+## Regex automaton
+
+`RegexAutomaton(pattern, maxStates)` matches whole keys: the pattern is implicitly anchored, so a key must match all of it. Matching works on Unicode scalar values, and keys that are not valid UTF-8 never match.
+
+- Syntax: literals; `.` (any scalar value, including line feed); `*`, `+`, `?`; `|`; groups `(...)` and `(?:...)`; classes `[abc]`, codepoint ranges `[a-z]` and negation `[^...]`; escapes `\\ \. \* \+ \? \| \( \) \[ \] \{ \} \^ \$ \- \n \t \r`. `\d`, `\w` and `\s` are ASCII-only (`[0-9]`, `[A-Za-z0-9_]`, `[ \t\n\r\f\v]`), unlike .NET, where they are Unicode-aware. Anchors, counted repetition, backreferences, lookaround, lazy quantifiers, inline flags, named groups, `\b` and `\p{..}` throw `ArgumentException` naming the construct and its position.
+- Pipeline: the parser builds a small AST. The AST compiles to a Thompson NFA whose edges are codepoint ranges. Each range is split at the UTF-8 length boundaries (U+007F, U+07FF, U+FFFF) and the surrogate gap, then encoded as byte-sequence ranges. The byte NFA therefore never accepts overlongs, surrogates or values above U+10FFFF.
+- Subset construction: the byte DFA is built eagerly from epsilon closures. Bytes that every transition treats alike share a class. A 256-entry map gives each byte its class, and transitions are a flat `int[]` indexed `state * classCount + class`. State 0 is the shared dead state and state 1 is the start state.
+- State cap: more than `maxStates` (default 10,000) DFA states throws `RegexStateLimitException`, which exposes `Limit`.
+- Why eager: construction is paid once per pattern. The tables are then immutable, so reads allocate nothing and one instance serves any number of threads. A lazily built DFA would need locking or per-thread copies.
+- Pruning: a dead state makes `CanMatch` false, so the cursor skips the whole subtree below it.

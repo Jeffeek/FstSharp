@@ -49,7 +49,7 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
         bool[] flags = new bool[corpus.Words.Length];
         for (int i = 0; i < flags.Length; i++)
         {
-            flags[i] = Reference(runes, corpus.Runes[i]) <= distance;
+            flags[i] = Reference(runes, corpus.RuneMatrix[i]) <= distance;
         }
 
         return flags;
@@ -146,7 +146,7 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
                 bool[] flags = new bool[corpus.Words.Length];
                 for (int i = 0; i < flags.Length; i++)
                 {
-                    flags[i] = corpus.Runes[i].Length <= distance;
+                    flags[i] = corpus.RuneMatrix[i].Length <= distance;
                 }
 
                 List<(string Key, ulong Value)> actual = FstCursorTests.Drain(corpus.Map.Search<LevenshteinAutomaton, LevenshteinAutomaton.State>(new LevenshteinAutomaton("", distance)));
@@ -342,11 +342,16 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
         var automaton = new LevenshteinAutomaton(corpus.Words[500], 2);
         long expected = RunSearches(corpus.Map, automaton, 5);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        long actual = RunSearches(corpus.Map, automaton, 100);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // The minimum over attempts ignores one-off runtime allocations; a per-call allocation appears in every attempt.
+        long allocated = long.MaxValue;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long actual = RunSearches(corpus.Map, automaton, 100);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(expected * 20, actual);
+        }
 
-        Assert.Equal(expected * 20, actual);
         Assert.Equal(0, allocated);
     }
 
@@ -442,7 +447,7 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
         Assert.Empty(failures);
     }
 
-    private sealed class Corpus
+    internal sealed class Corpus
     {
         private readonly string[] _alphabet;
         private readonly int _min;
@@ -464,7 +469,7 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
             Array.Sort(Keys, FstCursorTests.Compare);
             Words = [.. Keys.Select(static k => Encoding.UTF8.GetString(k))];
             Hex = [.. Keys.Select(static k => Convert.ToHexString(k))];
-            Runes = [.. Words.Select(static w => LevenshteinAutomatonTests.Runes(w))];
+            RuneMatrix = [.. Words.Select(static w => LevenshteinAutomatonTests.Runes(w))];
             Values = new ulong[count];
             for (int i = 0; i < count; i++)
             {
@@ -482,7 +487,7 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
 
         public string[] Hex { get; }
 
-        public Rune[][] Runes { get; }
+        public Rune[][] RuneMatrix { get; }
 
         public ulong[] Values { get; }
 
@@ -503,15 +508,16 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
         }
     }
 
-    private sealed class Counter
+    internal sealed class Counter
     {
         public long Accepts { get; set; }
     }
 
-    private readonly struct Counting<TAutomaton, TState>(TAutomaton inner, Counter counter) : IAutomaton<TState>
+    internal readonly struct Counting<TAutomaton, TState>(TAutomaton inner, Counter counter) : IAutomaton<TState>
         where TAutomaton : struct, IAutomaton<TState>
         where TState : struct
     {
+        // ReSharper disable PossiblyImpureMethodCallOnReadonlyVariable
         public TState Start() => inner.Start();
 
         public bool IsMatch(in TState state) => inner.IsMatch(in state);
@@ -523,5 +529,6 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
             counter.Accepts++;
             return inner.Accept(in state, input);
         }
+        // ReSharper restore PossiblyImpureMethodCallOnReadonlyVariable
     }
 }

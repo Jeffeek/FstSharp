@@ -8,7 +8,7 @@ internal sealed class LevenshteinTables
 {
     internal const int Dead = 0;
     internal const int Start = 1;
-    private const int MaxDistance = 1 << 20;
+    private const int _maxDistance = 1 << 20;
 
     private readonly int[] _codepoints;
     private readonly int[] _next;
@@ -18,7 +18,7 @@ internal sealed class LevenshteinTables
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentOutOfRangeException.ThrowIfNegative(distance);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(distance, MaxDistance);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(distance, _maxDistance);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxStates, 2);
 
         int[] runes = Decode(query);

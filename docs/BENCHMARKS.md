@@ -63,3 +63,27 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 | Search | 2 | 138.45 us | 41.30 us | 0 |
 
 Construction allocates only the DFA tables and their working rows. Search allocates nothing.
+
+## Regex
+
+`RegexBenchmarks`: the same 20,000-word a-z dictionary as the Levenshtein benchmark. Construct builds the DFA. Search drains one `Search` cursor and counts the hits.
+
+```
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
+AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
+.NET SDK 10.0.404
+  [Host]   : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
+  ShortRun : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
+
+Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
+```
+
+| Method | Pattern | Mean | Error | Allocated |
+|---|---|---:|---:|---:|
+| Construct | `(foo\|bar\|baz)[0-9]+` | 2,921.5 ns | 493.4 ns | 13,992 B |
+| Construct | `[a-z]*ing` | 1,996.2 ns | 327.2 ns | 7,776 B |
+| Search | `(foo\|bar\|baz)[0-9]+` | 382.1 ns | 102.6 ns | 0 |
+| Search | `[a-z]*ing` | 1,227,724.3 ns | 458,461.9 ns | 0 |
+| Search | `.*` | 1,176,890.1 ns | 391,108.0 ns | 0 |
+
+`.*` accepts every key, so its search is the full traversal. Search allocates nothing.

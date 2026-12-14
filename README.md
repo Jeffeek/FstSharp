@@ -130,6 +130,21 @@ finally
 
 The DFA is built when the automaton is constructed. A query that needs more than 10,000 states (settable) throws `LevenshteinStateLimitException`. One instance can be shared across threads.
 
+### Regex search
+
+`RegexAutomaton` matches keys that a regular expression matches in full, as if anchored with `^` and `$`.
+
+```csharp
+var regex = new RegexAutomaton("b[a-z]*y|ap.*");
+using FstCursor<RegexAutomaton, RegexAutomaton.State> found = map.Search<RegexAutomaton, RegexAutomaton.State>(regex);
+while (found.MoveNext())
+{
+    Console.WriteLine(Encoding.UTF8.GetString(found.Key)); // apple, blueberry
+}
+```
+
+Supported syntax: see the remarks on [`RegexAutomaton`](src/FstSharp/Automata/RegexAutomaton.cs). More than 10,000 DFA states (settable) throws `RegexStateLimitException`.
+
 ## Lifetime and threading
 
 - An instance from `OpenFile` owns a memory map and must be disposed. Dispose all cursors first, and do not dispose while another thread is still reading.
@@ -151,11 +166,10 @@ In the stress suite, 1,000,000 random ASCII tokens (4 to 24 bytes) with `ulong` 
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks and the Levenshtein (fuzzy) search automaton.
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, the Levenshtein (fuzzy) search automaton and the regex subset automaton (character classes, `*`, `+`, `?`, `|`).
 
 Planned:
 
-- Regex subset automaton (character classes, `*`, `+`, `?`, `|`)
 - Streaming set operations (union, intersection, difference, symmetric difference) with output combinators
 - Benchmarks against `FrozenDictionary`, `Dictionary` and `Array.BinarySearch`, and 10M-key stress runs
 

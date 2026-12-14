@@ -61,3 +61,14 @@ FstCursor<LevenshteinAutomaton, LevenshteinAutomaton.State> cursor = map.Search<
 ```
 
 Construction builds the DFA eagerly and throws `LevenshteinStateLimitException` above `maxStates` (default 10,000). The instance is immutable and thread-safe.
+
+## Regex search
+
+`RegexAutomaton` matches whole keys against a regular-expression subset (literals, `.`, classes, `*`, `+`, `?`, `|`, groups).
+
+```csharp
+var regex = new RegexAutomaton("ch[a-z]+");
+FstCursor<RegexAutomaton, RegexAutomaton.State> cursor = map.Search<RegexAutomaton, RegexAutomaton.State>(regex);
+```
+
+Unsupported constructs throw `ArgumentException`; more than `maxStates` (default 10,000) DFA states throws `RegexStateLimitException`. The instance is immutable and thread-safe.

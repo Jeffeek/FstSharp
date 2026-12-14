@@ -57,6 +57,30 @@ finally
     fuzzy.Dispose();
 }
 
+string[] regexExpected = ["apple", "apply", "cherry"];
+FstCursor<RegexAutomaton, RegexAutomaton.State> regex = map.Search<RegexAutomaton, RegexAutomaton.State>(new RegexAutomaton("ap.*|ch[a-z]+"));
+try
+{
+    foreach (string expected in regexExpected)
+    {
+        if (!regex.MoveNext() || !regex.Key.SequenceEqual(System.Text.Encoding.UTF8.GetBytes(expected)))
+        {
+            Console.Error.WriteLine("FAIL regex");
+            return 1;
+        }
+    }
+
+    if (regex.MoveNext())
+    {
+        Console.Error.WriteLine("FAIL regex");
+        return 1;
+    }
+}
+finally
+{
+    regex.Dispose();
+}
+
 string path = Path.Combine(Path.GetTempPath(), $"fstsharp-aot-{Guid.NewGuid():N}.fst");
 try
 {
