@@ -187,15 +187,20 @@ Measured with BenchmarkDotNet on an AMD Ryzen 9 9950X, .NET 10.0.15. Full tables
 | `TryGetValue`, miss | 23.6 ns | 0 B |
 | Full `Stream()` pass | 2.25 ms | 0 B |
 
-In the stress suite, 1,000,000 random ASCII tokens (4 to 24 bytes) with `ulong` values produced a 25.3 MB file and built in about 0.5 s. That is a single run, not a benchmark.
+Compared at 1,000,000 random ASCII keys (ShortRun, details in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#comparison-with-dictionary-frozendictionary-and-arraybinarysearch)):
+
+| | FstMap | Dictionary | FrozenDictionary | sorted `string[]` + BinarySearch |
+|---|---:|---:|---:|---:|
+| Hit lookup | 111 ns | 6.6 ns | 9.4 ns | 183 ns |
+| Resident size | 16.4 MB | 93.5 MB | 125.6 MB | 61.0 MB |
+
+Use a hash table when lookup speed is all that matters. Use the FST when size, memory mapping or ordered queries matter.
+
+In the stress suite, 10,000,000 generated keys (12 to 24 bytes) with `ulong` values produced a 238 MB file. The build took 2.95 s and a full verified `Stream()` pass took 1.57 s. That is a single run, not a benchmark.
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, the Levenshtein (fuzzy) search automaton, the regex subset automaton (character classes, `*`, `+`, `?`, `|`) and streaming set operations (union, intersection, difference, symmetric difference).
-
-Planned:
-
-- Benchmarks against `FrozenDictionary`, `Dictionary` and `Array.BinarySearch`, and 10M-key stress runs
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, the Levenshtein (fuzzy) search automaton, the regex subset automaton (character classes, `*`, `+`, `?`, `|`), streaming set operations (union, intersection, difference, symmetric difference), comparison benchmarks against `Dictionary`, `FrozenDictionary` and `Array.BinarySearch`, and a 10M-key stress run.
 
 ## Building from source
 
