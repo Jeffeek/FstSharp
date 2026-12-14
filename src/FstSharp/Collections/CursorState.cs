@@ -91,11 +91,6 @@ internal struct CursorState<TAutomaton, TState>
                     continue;
                 }
 
-                if ((ulong)_depth >= file.Length)
-                {
-                    throw new InvalidDataException("Node chain is deeper than the file.");
-                }
-
                 bool lower = frame.LowerTight && length < _fromLength && input == _bounds![length];
                 // ReSharper disable once BadListLineBreaks
                 Push(target, frame.Sum + output, in next, lower, upper, input);

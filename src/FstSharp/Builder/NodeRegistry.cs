@@ -1,5 +1,9 @@
+using System.Runtime.InteropServices;
+
 namespace FstSharp.Builder;
 
+// Pack = 1 leaves no padding bytes, so Same can compare raw bytes exactly.
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
 internal struct BuilderTransition
 {
     public byte Input;
@@ -106,32 +110,16 @@ internal sealed class NodeRegistry
         return h;
     }
 
-    private static bool Same(ReadOnlySpan<BuilderTransition> a, ReadOnlySpan<BuilderTransition> b)
-    {
-        if (a.Length != b.Length)
-        {
-            return false;
-        }
-
-        for (int i = 0; i < a.Length; i++)
-        {
-            if (a[i].Input != b[i].Input || a[i].Output != b[i].Output || a[i].Target != b[i].Target)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static bool Same(ReadOnlySpan<BuilderTransition> a, ReadOnlySpan<BuilderTransition> b) =>
+        MemoryMarshal.AsBytes(a).SequenceEqual(MemoryMarshal.AsBytes(b));
 
     // ReSharper disable BadListLineBreaks
     private static bool Matches(ref Cell cell, ulong hash, bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions) =>
         // ReSharper restore BadListLineBreaks
+        // Past a 64-bit hash match the fields differ only on a collision, so they are compared without short-circuiting.
         cell.Used
         && cell.Hash == hash
-        && cell.IsFinal == isFinal
-        && cell.FinalOutput == finalOutput
-        && Same(cell.Trans.AsSpan(0, cell.Count), transitions);
+        && (cell.IsFinal == isFinal) & (cell.FinalOutput == finalOutput) & Same(cell.Trans.AsSpan(0, cell.Count), transitions);
 
     private struct Cell
     {
@@ -170,20 +158,9 @@ internal sealed class NodeRegistry
 
     private sealed class NodeKeyComparer : IEqualityComparer<NodeKey>
     {
-        public bool Equals(NodeKey? x, NodeKey? y)
-        {
-            if (ReferenceEquals(x, y))
-            {
-                return true;
-            }
-
-            return x is not null
-                   && y is not null
-                   && x.Hash == y.Hash
-                   && x.IsFinal == y.IsFinal
-                   && x.FinalOutput == y.FinalOutput
-                   && Same(x.Trans.AsSpan(0, x.Count), y.Trans.AsSpan(0, y.Count));
-        }
+        // The dictionary never passes null keys, and once the folded hash matches the fields differ only on a collision.
+        public bool Equals(NodeKey? x, NodeKey? y) =>
+            (x!.Hash == y!.Hash) & (x.IsFinal == y.IsFinal) & (x.FinalOutput == y.FinalOutput) & Same(x.Trans.AsSpan(0, x.Count), y.Trans.AsSpan(0, y.Count));
 
         public int GetHashCode(NodeKey obj) => (int)obj.Hash ^ (int)(obj.Hash >> 32);
     }

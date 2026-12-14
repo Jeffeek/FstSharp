@@ -118,7 +118,7 @@ Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in th
 - Automata: `TAutomaton` and `TState` are struct-constrained generics, so the JIT specializes the loop and devirtualizes and inlines `Accept`/`CanMatch`/`IsMatch`; `AlwaysMatch` costs nothing. `CanMatch == false` skips the whole subtree.
 - Split: `FstCursor` is a thin `ref struct` wrapper around the file view and an internal `CursorState`, a plain struct that takes the file on each `MoveNext`. That lets set operations keep many traversals in one pooled array.
 - Ownership: the cursor is a `ref struct`, so it cannot escape the stack or outlive the file span. The key buffer, frame stack and copied bounds are rented from `ArrayPool` and doubled on demand; `Dispose` returns them and resets the cursor. `Key` aliases the pooled key buffer, so it is only valid until the next `MoveNext`/`Dispose`.
-- Corruption: node decoding throws `InvalidDataException`, and a stack deeper than the file length throws too, so a cyclic or bogus file cannot loop forever.
+- Corruption: node decoding throws `InvalidDataException`, and every decoded target lies strictly below its node's start, so a path takes at most one step per file byte and a cyclic or bogus file cannot loop forever.
 
 ## Set operations
 

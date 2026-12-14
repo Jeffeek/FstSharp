@@ -262,10 +262,35 @@ public sealed class RegexAutomatonTests(ITestOutputHelper output)
     [InlineData("\\")]
     [InlineData("[b-a]")]
     [InlineData(@"[a-\d]")]
+    [InlineData("[")]
+    [InlineData("(?")]
+    [InlineData("(?<")]
+    [InlineData("(?!a)")]
+    [InlineData("(?<!a)")]
+    [InlineData("(?'n'a)")]
+    [InlineData("(?P<n>a)")]
+    [InlineData(@"\B")]
+    [InlineData(@"\P{L}")]
+    [InlineData(@"\k<n>")]
+    [InlineData(@"\A")]
+    [InlineData(@"\z")]
+    [InlineData(@"\Z")]
+    [InlineData(@"\G")]
+    [InlineData(@"\q")]
     public void RejectsMalformedPatterns(string pattern)
     {
         ArgumentException ex = Assert.Throws<ArgumentException>(() => new RegexAutomaton(pattern));
         Assert.Contains("position", ex.Message);
+    }
+
+    [Fact]
+    public void MatchesControlEscapesAndOverlappingRanges()
+    {
+        var controls = new RegexAutomaton(@"\t\r");
+        Assert.True(controls.IsMatch(Run(controls, "\t\r"u8)));
+        var merged = new RegexAutomaton("[a-cb-d]");
+        Assert.True(merged.IsMatch(Run(merged, "d"u8)));
+        Assert.False(merged.IsMatch(Run(merged, "e"u8)));
     }
 
     // Not InlineData: xUnit does not round-trip a lone surrogate through test data.

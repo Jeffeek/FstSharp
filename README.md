@@ -202,6 +202,13 @@ In the stress suite, 10,000,000 generated keys (12 to 24 bytes) with `ulong` val
 
 Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, the Levenshtein (fuzzy) search automaton, the regex subset automaton (character classes, `*`, `+`, `?`, `|`), streaming set operations (union, intersection, difference, symmetric difference), comparison benchmarks against `Dictionary`, `FrozenDictionary` and `Array.BinarySearch`, and a 10M-key stress run.
 
+Planned:
+
+- **Prefix and range scans:** streaming costs about 100 ns per key, for both `StreamPrefix` and a full `Stream()`. Suspected cause: `MoveNext` decodes a node again (`new Node(...)`) every time it returns to a frame, so each emitted key pays for several node decodes. Idea: cache the decoded node (transition count, field offsets) in the frame. Profile first.
+- **Builder:** a 20k-key build takes 9 ms and allocates 3.6 MB, mostly the fixed 10,000-row node registry allocated up front. Idea: allocate registry rows lazily, or size them to the input.
+- **Realistic benchmarks:** random tokens barely compress. Add a real corpus (word list, URLs) for size, plus time to first lookup from a file against rebuilding a `Dictionary`.
+- **100% line and branch coverage** of `src/FstSharp`, measured in CI.
+
 ## Building from source
 
 Requires the .NET 10 SDK (see `global.json`).

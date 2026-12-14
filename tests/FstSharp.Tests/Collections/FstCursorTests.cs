@@ -209,6 +209,22 @@ public sealed class FstCursorTests
     }
 
     [Fact]
+    public void StreamsKeysLongerThanTheInitialBuffers()
+    {
+        var entries = new SortedDictionary<byte[], ulong>(Comparer<byte[]>.Create(Compare));
+        for (int length = 30; length <= 70; length += 20)
+        {
+            byte[] key = new byte[length];
+            key.AsSpan().Fill(0x41);
+            key[^1] = (byte)length;
+            entries[key] = (ulong)length;
+        }
+
+        var map = FstMap.Open(Build(entries));
+        Assert.Equal(Expected(entries, static _ => true), Drain(map.Stream()));
+    }
+
+    [Fact]
     public void IterationDoesNotAllocate()
     {
         var map = FstMap.Open(Build(RandomEntries(500, 3)));

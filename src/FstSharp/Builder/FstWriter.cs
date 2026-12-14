@@ -47,13 +47,9 @@ internal sealed class FstWriter : IDisposable
         _stream.Flush();
     }
 
+    // Called once, from FstBuilder.Dispose, which guards repeated calls.
     public void Dispose()
     {
-        if (_buffer.Length == 0)
-        {
-            return;
-        }
-
         ArrayPool<byte>.Shared.Return(_buffer);
         _buffer = [];
     }

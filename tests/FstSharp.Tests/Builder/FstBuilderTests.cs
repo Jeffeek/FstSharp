@@ -153,8 +153,10 @@ public sealed class FstBuilderTests
         var builder = new FstBuilder(stream, true);
         builder.Insert(Bytes("a"), 1);
         builder.Finish();
+        Assert.Equal(stream.Length, builder.BytesWritten);
         Assert.Throws<InvalidOperationException>(() => builder.Insert(Bytes("b"), 1));
         Assert.Throws<InvalidOperationException>(builder.Finish);
+        builder.Dispose();
         builder.Dispose();
         Assert.True(stream.CanWrite);
         Assert.Throws<ObjectDisposedException>(() => builder.Insert(Bytes("c"), 1));

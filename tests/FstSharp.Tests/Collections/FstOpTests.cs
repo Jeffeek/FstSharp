@@ -215,6 +215,15 @@ public sealed class FstOpTests
     }
 
     [Fact]
+    public void KeyIsEmptyBeforeTheFirstMove()
+    {
+        var set = FstSet.Open(Build(GenerateEntries([0x41]), false));
+        FstOpCursor cursor = FstOp.Union(set, set);
+        Assert.True(cursor.Key.IsEmpty);
+        cursor.Dispose();
+    }
+
+    [Fact]
     public void IterationDoesNotAllocate()
     {
         var map = FstMap.Open(Build(RandomEntries(new Random(5), 150), true));

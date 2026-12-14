@@ -9,7 +9,6 @@ internal sealed unsafe class MappedFile : IDisposable
     private readonly MemoryMappedViewAccessor _view;
     private readonly byte* _pointer;
     private readonly ulong _length;
-    private bool _disposed;
 
     // ReSharper disable once BadListLineBreaks
     private MappedFile(MemoryMappedFile map, MemoryMappedViewAccessor view, byte* pointer, ulong length)
@@ -52,14 +51,9 @@ internal sealed unsafe class MappedFile : IDisposable
     }
 
     // ponytail: no per-read handle ref counting; add SafeHandle AddRef/Release around reads if concurrent dispose must be safe
+    // Called once: FstMap and FstSet guard their own Dispose and dispose a failed open only once.
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
         _view.SafeMemoryMappedViewHandle.ReleasePointer();
         _view.Dispose();
         _map.Dispose();

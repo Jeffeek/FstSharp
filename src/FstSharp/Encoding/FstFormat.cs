@@ -29,13 +29,9 @@ internal static class FstFormat
         BinaryPrimitives.WriteUInt32LittleEndian(destination[16..], crc);
     }
 
+    // Callers pass a file FstLayout.Parse accepted, so it is at least MinFileSize long.
     public static void VerifyChecksum(FstBytes file)
     {
-        if (file.Length < MinFileSize)
-        {
-            throw new InvalidDataException("File is too short.");
-        }
-
         ulong end = file.Length - 4;
         uint stored = BinaryPrimitives.ReadUInt32LittleEndian(file.Slice(end, 4));
         uint state = 0xFFFFFFFFu;

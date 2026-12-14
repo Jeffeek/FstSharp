@@ -36,11 +36,8 @@ internal readonly ref struct Node
             return;
         }
 
-        ulong bodyEnd = file.Length > FstFormat.FooterSize ? file.Length - FstFormat.FooterSize : 0;
-        if (address < FstFormat.HeaderSize || address >= bodyEnd)
-        {
-            throw Corrupt("Node address is out of range.");
-        }
+        // The root is range-checked by FstLayout.Parse; targets lie in [HeaderSize, start) by ResolveTarget and the OneTransNext guard.
+        System.Diagnostics.Debug.Assert(address >= FstFormat.HeaderSize && address < file.Length - FstFormat.FooterSize);
 
         byte state = file[address];
         int index = state & 0x3F;

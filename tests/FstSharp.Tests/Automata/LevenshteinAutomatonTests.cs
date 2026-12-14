@@ -315,6 +315,16 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
         {
             _ = new LevenshteinAutomaton("\udc00a", 1);
         });
+        Assert.Throws<InvalidOperationException>(() => default(LevenshteinAutomaton).StateCount);
+    }
+
+    [Fact]
+    public void DeadStateStaysDead()
+    {
+        var automaton = new LevenshteinAutomaton("a", 0);
+        LevenshteinAutomaton.State dead = automaton.Accept(automaton.Start(), (byte)'b');
+        Assert.False(automaton.CanMatch(dead));
+        Assert.False(automaton.CanMatch(automaton.Accept(dead, (byte)'a')));
     }
 
     [Fact]

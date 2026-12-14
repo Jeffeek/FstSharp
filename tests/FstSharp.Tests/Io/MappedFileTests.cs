@@ -222,6 +222,7 @@ public sealed class MappedFileTests
             byte[] garbage = new byte[length];
             random.NextBytes(garbage);
             WithTempFile(garbage, static path => Assert.Throws<InvalidDataException>(() => FstMap.OpenFile(path).Dispose()));
+            WithTempFile(garbage, static path => Assert.Throws<InvalidDataException>(() => FstSet.OpenFile(path).Dispose()));
         }
 
         WithTempFile(Build(entries, hasOutputs: false), static path => Assert.Throws<InvalidDataException>(() => FstMap.OpenFile(path).Dispose()));
