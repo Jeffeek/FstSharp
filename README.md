@@ -205,7 +205,7 @@ Implemented: binary format, builder, exact lookup, SIMD transition search, order
 Planned:
 
 - **Prefix and range scans:** streaming costs about 65 to 70 ns per key, down from about 100 ns since each cursor frame caches its decoded node. The rest is unprofiled. Suspects: the frame size (about 100 bytes with the cached node) and the automaton calls made per transition. Idea: pack `Node` tighter. Profile first.
-- **Builder:** a 20k-key build takes 8.3 ms and allocates 2.9 MB; a 1M-key build takes 254 ms. Hashing each node once instead of twice did not move it measurably, so the cost is elsewhere and needs a profile. A flat slab of fixed-width registry slots was considered and rejected: it would allocate about 1.4 MB up front even for tiny builds.
+- **Builder:** a 20k-key build takes 6.0 ms and allocates 1.7 MB; a 1M-key build takes about 255 to 270 ms, roughly 25 ns per compiled node. A `dotnet-trace` profile spreads that over the registry probe (about a quarter), node writing and `Compile` itself, with no single hotspot. Most of the 1M build's 11.5 MB of allocations are registry cells growing their `Trans` arrays for nodes with many transitions. A flat slab of fixed-width registry slots was rejected because it would allocate about 1.4 MB up front even for tiny builds.
 - **Realistic benchmarks:** random tokens barely compress. Add a real corpus (word list, URLs) for size, plus time to first lookup from a file against rebuilding a `Dictionary`.
 - **100% line and branch coverage** of `src/FstSharp`, measured in CI.
 

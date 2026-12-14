@@ -59,16 +59,16 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 |---|---:|---:|---:|---:|---:|
 | Hit | 20,000 | 37.7 ns | 5.0 ns | 4.1 ns | 18.1 ns |
 | Miss | 20,000 | 24.2 ns | 3.7 ns | 3.0 ns | 19.9 ns |
-| Build | 20,000 | 8.33 ms | 0.35 ms | 1.43 ms | - |
+| Build | 20,000 | 6.01 ms | 0.35 ms | 1.43 ms | - |
 | Prefix | 20,000 | 1.07 us | - | - | 0.05 us |
 | Hit | 1,000,000 | 51.7 ns | 6.6 ns | 9.4 ns | 183.3 ns |
 | Miss | 1,000,000 | 39.1 ns | 4.9 ns | 5.3 ns | 211.0 ns |
-| Build | 1,000,000 | 254 ms | 76 ms | 174 ms | - |
+| Build | 1,000,000 | 268 ms | 76 ms | 174 ms | - |
 | Prefix | 1,000,000 | 54.5 us | - | - | 2.5 us |
 
-The FstMap column was re-measured after the lookup, cursor and builder-hash changes. The earlier run was 90.2 ns / 30.0 ns / 9.02 ms / 1.48 us at 20k and 110.9 ns / 52.3 ns / 273 ms / 73.5 us at 1M. The baseline columns come from that earlier run on the same machine.
+The FstMap column was re-measured after the lookup, cursor and builder-registry changes. The 1M build varies between 254 and 268 ms across runs, within the ±42 ms error. The earlier run was 90.2 ns / 30.0 ns / 9.02 ms / 1.48 us at 20k and 110.9 ns / 52.3 ns / 273 ms / 73.5 us at 1M. The baseline columns come from that earlier run on the same machine.
 
-Lookups and prefix scans allocate nothing for any structure. Build allocations: FST 2.9 MB / 11.5 MB (20k / 1M), Dictionary 0.6 MB / 32.6 MB, FrozenDictionary 1.9 MB / 101 MB. The 3-iteration runs have errors of up to 3x the standard deviation, and up to 160% for the 1M FST miss, so read these as rough ratios.
+Lookups and prefix scans allocate nothing for any structure. Build allocations: FST 1.7 MB / 11.5 MB (20k / 1M), Dictionary 0.6 MB / 32.6 MB, FrozenDictionary 1.9 MB / 101 MB. The 3-iteration runs have errors of up to 3x the standard deviation, and up to 160% for the 1M FST miss, so read these as rough ratios.
 
 Resident size, from the FST file length and the `GC.GetTotalMemory(true)` delta while building each baseline. The string-based sizes include the key strings.
 

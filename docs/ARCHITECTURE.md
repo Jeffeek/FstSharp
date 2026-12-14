@@ -141,7 +141,7 @@ Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in th
 - Daciuk-style incremental construction with a stack of unfinished nodes for the current key prefix.
 - Outputs are `ulong`. A shared prefix keeps the min of the outputs along it; the remainder is pushed down to later transitions or the final output.
 - Keys must be strictly ascending; an out-of-order or duplicate key throws `ArgumentException`.
-- NodeRegistry: 10_000 rows x 2 cells with per-row LRU. Hash is FNV-1a over u64 words: final, finalOutput, then input, output and target for each transition. `FstBuilder.Compile` computes the hash once and passes it to both `TryGet` and, on a miss, `Add`.
+- NodeRegistry: 10_000 rows x 2 cells with per-row LRU. Hash is FNV-1a over u64 words: final, finalOutput, then input, output and target for each transition. `FstBuilder.Compile` computes the hash once and passes it to both `TryGet` and, on a miss, `Add`. A cell stores a single transition inline. Only nodes with several transitions use the cell's `Trans` array, which is reused and grown on demand. That avoids one array per cell, a cache miss per `Add`, and about 1.2 MB of allocations in a 20k build.
 - A bounded registry yields a near-minimal FST; rows = 0 means exact minimization.
 
 ### Attribution

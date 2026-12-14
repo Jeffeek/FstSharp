@@ -79,12 +79,21 @@ internal sealed class NodeRegistry
         int row = (int)(hash % (ulong)_rows) * 2;
         Cell cell = cells[row + 1];
         cells[row + 1] = cells[row];
-        if (cell.Trans is null || cell.Trans.Length < transitions.Length)
+        if (transitions.Length <= 1)
         {
-            cell.Trans = new BuilderTransition[Math.Max(transitions.Length, 4)];
+            // Kept inline so the common single-transition node never touches a separate array (a cache miss per Add).
+            cell.First = transitions.Length == 1 ? transitions[0] : default;
+        }
+        else
+        {
+            if (cell.Trans is null || cell.Trans.Length < transitions.Length)
+            {
+                cell.Trans = new BuilderTransition[Math.Max(transitions.Length, 4)];
+            }
+
+            transitions.CopyTo(cell.Trans);
         }
 
-        transitions.CopyTo(cell.Trans);
         cell.Used = true;
         cell.Hash = hash;
         cell.IsFinal = isFinal;
@@ -118,7 +127,10 @@ internal sealed class NodeRegistry
         // Past a 64-bit hash match the fields differ only on a collision, so they are compared without short-circuiting.
         cell.Used
         && cell.Hash == hash
-        && (cell.IsFinal == isFinal) & (cell.FinalOutput == finalOutput) & Same(cell.Trans.AsSpan(0, cell.Count), transitions);
+        && (cell.IsFinal == isFinal) & (cell.FinalOutput == finalOutput) & Same(TransitionsOf(ref cell), transitions);
+
+    private static ReadOnlySpan<BuilderTransition> TransitionsOf(ref Cell cell) =>
+        cell.Count <= 1 ? MemoryMarshal.CreateReadOnlySpan(ref cell.First, cell.Count) : cell.Trans!.AsSpan(0, cell.Count);
 
     private struct Cell
     {
@@ -128,7 +140,8 @@ internal sealed class NodeRegistry
         public ulong FinalOutput;
         public ulong Address;
         public int Count;
-        public BuilderTransition[]? Trans;
+        public BuilderTransition First; // the transition when Count == 1
+        public BuilderTransition[]? Trans; // all transitions when Count > 1
     }
 
     private sealed class NodeKey
