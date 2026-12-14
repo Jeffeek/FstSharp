@@ -132,7 +132,9 @@ public sealed class FstMap : IDisposable
         }
     }
 
-    private FstBytes Bytes()
+    internal ulong RootAddress => _layout.RootAddress;
+
+    internal FstBytes Bytes()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _file is null ? new FstBytes(_data.Span) : _file.Bytes;

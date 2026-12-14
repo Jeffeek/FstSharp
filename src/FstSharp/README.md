@@ -72,3 +72,19 @@ FstCursor<RegexAutomaton, RegexAutomaton.State> cursor = map.Search<RegexAutomat
 ```
 
 Unsupported constructs throw `ArgumentException`; more than `maxStates` (default 10,000) DFA states throws `RegexStateLimitException`. The instance is immutable and thread-safe.
+
+## Set operations
+
+`FstOp.Union`, `Intersection`, `Difference` (first input minus all others) and `SymmetricDifference` (keys in an odd number of inputs) merge any mix of `FstMap` and `FstSet` inputs in one streaming pass.
+
+```csharp
+using FstOpCursor op = FstOp.Intersection(mapA, setB);
+while (op.MoveNext())
+{
+    Use(op.Key, op.Values); // Values: (Index, Value) per input holding Key; sets report 0
+}
+```
+
+- `Key` and `Values` are valid only until the next `MoveNext` or `Dispose`.
+- Inputs must stay open until the cursor is disposed. A disposed input throws `ObjectDisposedException` from `MoveNext`.
+- Iteration does not allocate.

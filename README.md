@@ -145,6 +145,31 @@ while (found.MoveNext())
 
 Supported syntax: see the remarks on [`RegexAutomaton`](src/FstSharp/Automata/RegexAutomaton.cs). More than 10,000 DFA states (settable) throws `RegexStateLimitException`.
 
+### Set operations
+
+`FstOp` merges any number of maps and sets in one streaming pass, in ascending key order, without loading either side into memory.
+
+```csharp
+using FstOpCursor op = FstOp.Union(mapA, mapB, setC);
+while (op.MoveNext())
+{
+    ulong sum = 0;
+    foreach (IndexedValue hit in op.Values) // one entry per input holding op.Key
+    {
+        sum += hit.Value;
+    }
+}
+```
+
+| Method | Keys returned |
+|---|---|
+| `Union(inputs)` | in at least one input |
+| `Intersection(inputs)` | in every input |
+| `Difference(inputs)` | in the first input and no other |
+| `SymmetricDifference(inputs)` | in an odd number of inputs |
+
+`Values` lists `(Index, Value)` for each input that holds the key, in input order; set inputs report 0. Reduce it however you need. That is the output combinator. Like `Key`, it is valid only until the next `MoveNext()`. To save the result, insert each key into an `FstBuilder`.
+
 ## Lifetime and threading
 
 - An instance from `OpenFile` owns a memory map and must be disposed. Dispose all cursors first, and do not dispose while another thread is still reading.
@@ -166,11 +191,10 @@ In the stress suite, 1,000,000 random ASCII tokens (4 to 24 bytes) with `ulong` 
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, the Levenshtein (fuzzy) search automaton and the regex subset automaton (character classes, `*`, `+`, `?`, `|`).
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, the Levenshtein (fuzzy) search automaton, the regex subset automaton (character classes, `*`, `+`, `?`, `|`) and streaming set operations (union, intersection, difference, symmetric difference).
 
 Planned:
 
-- Streaming set operations (union, intersection, difference, symmetric difference) with output combinators
 - Benchmarks against `FrozenDictionary`, `Dictionary` and `Array.BinarySearch`, and 10M-key stress runs
 
 ## Building from source

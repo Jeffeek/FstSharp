@@ -116,8 +116,19 @@ Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in th
 - End bound: in an upper-tight frame, an input above `to[depth]`, or equal to the last byte of `to`, means every remaining key is >= `to`, so the cursor clears its stack and stops instead of scanning on.
 - Prefix: `StreamPrefix(p)` is `[p, successor(p))`. The successor drops trailing `0xFF` bytes and increments the last remaining byte; an empty or all-`0xFF` prefix has no successor and becomes `StreamFrom(p)`.
 - Automata: `TAutomaton` and `TState` are struct-constrained generics, so the JIT specializes the loop and devirtualizes and inlines `Accept`/`CanMatch`/`IsMatch`; `AlwaysMatch` costs nothing. `CanMatch == false` skips the whole subtree.
+- Split: `FstCursor` is a thin `ref struct` wrapper around the file view and an internal `CursorState`, a plain struct that takes the file on each `MoveNext`. That lets set operations keep many traversals in one pooled array.
 - Ownership: the cursor is a `ref struct`, so it cannot escape the stack or outlive the file span. The key buffer, frame stack and copied bounds are rented from `ArrayPool` and doubled on demand; `Dispose` returns them and resets the cursor. `Key` aliases the pooled key buffer, so it is only valid until the next `MoveNext`/`Dispose`.
 - Corruption: node decoding throws `InvalidDataException`, and a stack deeper than the file length throws too, so a cyclic or bogus file cannot loop forever.
+
+## Set operations
+
+`FstOp` returns an `FstOpCursor`, a k-way merge of one full-stream `CursorState` per input.
+
+- Inputs: `FstSource` wraps an `FstMap` or `FstSet` (implicit conversions). The cursor stores the sources and calls `Bytes()` on every step, so a disposed input throws `ObjectDisposedException` instead of reading unmapped memory. All inputs are validated before anything is rented.
+- Step: a linear scan finds the smallest current key, then collects every input on that key into `Values` in input order. Only those inputs advance afterwards. O(inputs) per key, which is fine for a handful of inputs; a binary heap would be the upgrade.
+- Filters: union keeps every key; intersection needs all inputs and stops once any input is exhausted; difference needs only input 0 and stops once input 0 is exhausted; symmetric difference needs an odd hit count, as in BurntSushi/fst.
+- Output combinators: none are built in. `Values` exposes each input's value, and the caller reduces it.
+- Not included: per-input ranges or automata, and seeking lagging inputs during an intersection.
 
 ### Builder and registry (later slices)
 
