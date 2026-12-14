@@ -295,7 +295,7 @@ public sealed class MappedFileTests
             });
     }
 
-    private static ulong Touch(FstMap map, IEnumerable<byte[]> keys)
+    private static ulong Touch(FstMap map, byte[][] keys)
     {
         ulong sum = 0;
         foreach (byte[] key in keys)
@@ -322,9 +322,13 @@ public sealed class MappedFileTests
         return sum;
     }
 
-    private static ulong Touch(FstSet set, IEnumerable<byte[]> keys)
+    private static ulong Touch(FstSet set, byte[][] keys)
     {
-        ulong sum = keys.Aggregate<byte[], ulong>(0, (current, key) => current + (set.Contains(key) ? 1UL : 0));
+        ulong sum = 0;
+        foreach (byte[] key in keys)
+        {
+            sum += set.Contains(key) ? 1UL : 0;
+        }
 
         FstCursor<AlwaysMatch, AlwaysMatch> cursor = set.Stream();
         try

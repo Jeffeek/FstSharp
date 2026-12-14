@@ -50,3 +50,14 @@ finally
 - The lower bound is a seek, not a scan: it descends straight to `from`.
 - Implement `IAutomaton<TState>` as a struct so the traversal is specialized for it. `CanMatch` returning false prunes the whole subtree.
 - A corrupt file surfaces as `InvalidDataException` from `MoveNext`.
+
+## Fuzzy search
+
+`LevenshteinAutomaton` matches keys within an edit distance (insert, delete, substitute) of a query, counted in Unicode scalar values. Invalid UTF-8 keys never match.
+
+```csharp
+var fuzzy = new LevenshteinAutomaton("banan", 1);
+FstCursor<LevenshteinAutomaton, LevenshteinAutomaton.State> cursor = map.Search<LevenshteinAutomaton, LevenshteinAutomaton.State>(fuzzy);
+```
+
+Construction builds the DFA eagerly and throws `LevenshteinStateLimitException` above `maxStates` (default 10,000). The instance is immutable and thread-safe.

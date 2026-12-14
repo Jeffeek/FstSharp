@@ -108,6 +108,28 @@ readonly struct EvenLength : IAutomaton<int>
 FstCursor<EvenLength, int> even = map.Search<EvenLength, int>(default);
 ```
 
+### Fuzzy search
+
+`LevenshteinAutomaton` matches keys within an edit distance of a query, counted in Unicode characters. Keys that are not valid UTF-8 never match.
+
+```csharp
+var fuzzy = new LevenshteinAutomaton("banan", distance: 1);
+FstCursor<LevenshteinAutomaton, LevenshteinAutomaton.State> matches = map.Search<LevenshteinAutomaton, LevenshteinAutomaton.State>(fuzzy);
+try
+{
+    while (matches.MoveNext())
+    {
+        Console.WriteLine(Encoding.UTF8.GetString(matches.Key)); // banana
+    }
+}
+finally
+{
+    matches.Dispose();
+}
+```
+
+The DFA is built when the automaton is constructed. A query that needs more than 10,000 states (settable) throws `LevenshteinStateLimitException`. One instance can be shared across threads.
+
 ## Lifetime and threading
 
 - An instance from `OpenFile` owns a memory map and must be disposed. Dispose all cursors first, and do not dispose while another thread is still reading.
@@ -129,11 +151,10 @@ In the stress suite, 1,000,000 random ASCII tokens (4 to 24 bytes) with `ulong` 
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads and corruption checks.
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks and the Levenshtein (fuzzy) search automaton.
 
 Planned:
 
-- Levenshtein (fuzzy) search automaton
 - Regex subset automaton (character classes, `*`, `+`, `?`, `|`)
 - Streaming set operations (union, intersection, difference, symmetric difference) with output combinators
 - Benchmarks against `FrozenDictionary`, `Dictionary` and `Array.BinarySearch`, and 10M-key stress runs

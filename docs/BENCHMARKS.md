@@ -43,3 +43,23 @@ IterationCount=15 LaunchCount=1 WarmupCount=5
 | StreamDrain | 2.25 ms | 0.09 ms | 0 |
 
 These were measured after the `FstBytes` refactor. There is no earlier baseline for them.
+
+## Levenshtein
+
+`LevenshteinBenchmarks`: an in-memory `FstMap` of 20,000 random a-z words of 1 to 12 letters, and a 10-letter query taken from the dictionary. Construct builds the DFA. Search drains one `Search` cursor and counts the hits.
+
+```
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
+AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
+.NET SDK 10.0.404, .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT x86-64-v4
+Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
+```
+
+| Method | Distance | Mean | Error | Allocated |
+|---|---:|---:|---:|---:|
+| Construct | 1 | 9.19 us | 2.64 us | 15,032 B |
+| Search | 1 | 13.22 us | 0.50 us | 0 |
+| Construct | 2 | 27.18 us | 16.90 us | 34,128 B |
+| Search | 2 | 138.45 us | 41.30 us | 0 |
+
+Construction allocates only the DFA tables and their working rows. Search allocates nothing.

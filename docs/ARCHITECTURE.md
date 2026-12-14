@@ -130,3 +130,15 @@ Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in th
 ### Attribution
 
 The COMMON_INPUTS / COMMON_INPUTS_INV tables come from [BurntSushi/fst](https://github.com/BurntSushi/fst) `src/raw/common_inputs.rs` (MIT).
+
+## Levenshtein automaton
+
+`LevenshteinAutomaton(query, distance, maxStates)` matches keys whose whole UTF-8 decoding is within `distance` classic edits (insert, delete, substitute; no transposition) of `query`, counted in Unicode scalar values. Keys that are not valid UTF-8 never match.
+
+- Construction: the codepoint DFA is built eagerly. A state is one row of the edit-distance DP matrix with every cell capped at `distance + 1`. Rows are interned in a `Dictionary` keyed by row content, so equal rows share one state. The all-capped row is the single dead state 0 and the capped start row `[0, 1, ..., n]` is state 1. States are expanded breadth-first by index.
+- Final: last cell <= `distance`. Dead: every cell > `distance`, so `CanMatch` is false and the cursor prunes the subtree.
+- State cap: more than `maxStates` (default 10,000) states throws `LevenshteinStateLimitException`. A 20-char query needs 81 / 299 / 1,097 states at distance 1 / 2 / 3.
+- Classes: every codepoint outside the query behaves the same, so the alphabet is the sorted distinct query codepoints plus one "other" class. Transitions are a flat `int[]` indexed `state * classCount + class`; `Array.BinarySearch` maps a codepoint to its class, and a miss means "other".
+- Bytes: the cursor feeds bytes, so `State` carries the DFA state, a partial codepoint and the number of pending continuation bytes. Lead bytes 0x80-0xC1 and 0xF5-0xFF, a non-continuation byte inside a sequence, overlongs, surrogates and values above 0x10FFFF go to `default(State)`, which is dead. `IsMatch` also requires no pending bytes, so truncated keys fail.
+- Sharing: the tables are immutable and reads allocate nothing, so one instance serves any number of threads.
+- Why not Schulz-Mihov: the parametric DFA skips per-query construction but needs large precomputed tables per distance and extra work for Unicode. As in BurntSushi/fst, eager per-query construction is simpler and fast enough for practical distances (see [BENCHMARKS.md](BENCHMARKS.md#levenshtein)).

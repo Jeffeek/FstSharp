@@ -16,7 +16,7 @@ public sealed class FstCursorTests
         [], [0x00], [0xFE], [0xFF], [0xFF, 0xFF], [0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF, 0xFF], [0x41], [0x41, 0xFF], [0x43]
     ];
 
-    private static int Compare(byte[] x, byte[] y) => x.AsSpan().SequenceCompareTo(y);
+    internal static int Compare(byte[] x, byte[] y) => x.AsSpan().SequenceCompareTo(y);
 
     private static SortedDictionary<byte[], ulong> RandomEntries(int count, int seed)
     {
@@ -64,7 +64,7 @@ public sealed class FstCursorTests
         return stream.ToArray();
     }
 
-    private static List<(string Key, ulong Value)> Drain<TAutomaton, TState>(FstCursor<TAutomaton, TState> cursor)
+    internal static List<(string Key, ulong Value)> Drain<TAutomaton, TState>(FstCursor<TAutomaton, TState> cursor)
         where TAutomaton : struct, IAutomaton<TState>
         where TState : struct
     {
@@ -387,7 +387,7 @@ public sealed class FstCursorTests
     }
 
     // ReSharper disable SuggestBaseTypeForParameter
-    private static byte[] Build(byte[][] keys, ulong[] values)
+    internal static byte[] Build(byte[][] keys, ulong[] values)
         // ReSharper restore SuggestBaseTypeForParameter
     {
         using var stream = new MemoryStream();

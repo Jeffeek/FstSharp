@@ -6,6 +6,7 @@ using var stream = new MemoryStream();
 using (var builder = new FstBuilder(stream, hasOutputs: true))
 {
     builder.Insert("apple"u8, 1);
+    builder.Insert("apply"u8, 4);
     builder.Insert("banana"u8, 2);
     builder.Insert("cherry"u8, 3);
     builder.Finish();
@@ -30,6 +31,30 @@ try
 finally
 {
     cursor.Dispose();
+}
+
+string[] fuzzyExpected = ["apple", "apply"];
+FstCursor<LevenshteinAutomaton, LevenshteinAutomaton.State> fuzzy = map.Search<LevenshteinAutomaton, LevenshteinAutomaton.State>(new LevenshteinAutomaton("appla", 1));
+try
+{
+    foreach (string expected in fuzzyExpected)
+    {
+        if (!fuzzy.MoveNext() || !fuzzy.Key.SequenceEqual(System.Text.Encoding.UTF8.GetBytes(expected)))
+        {
+            Console.Error.WriteLine("FAIL fuzzy");
+            return 1;
+        }
+    }
+
+    if (fuzzy.MoveNext())
+    {
+        Console.Error.WriteLine("FAIL fuzzy");
+        return 1;
+    }
+}
+finally
+{
+    fuzzy.Dispose();
 }
 
 string path = Path.Combine(Path.GetTempPath(), $"fstsharp-aot-{Guid.NewGuid():N}.fst");
