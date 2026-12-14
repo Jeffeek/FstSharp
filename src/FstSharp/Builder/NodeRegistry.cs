@@ -37,9 +37,8 @@ internal sealed class NodeRegistry
     }
 
     // ReSharper disable once BadListLineBreaks
-    public bool TryGet(bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions, out ulong address)
+    public bool TryGet(ulong hash, bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions, out ulong address)
     {
-        ulong hash = ComputeHash(isFinal, finalOutput, transitions);
         if (_map is not null)
         {
             _probe!.Set(isFinal, finalOutput, transitions, hash);
@@ -66,9 +65,8 @@ internal sealed class NodeRegistry
     }
 
     // ReSharper disable once BadListLineBreaks
-    public void Add(bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions, ulong address)
+    public void Add(ulong hash, bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions, ulong address)
     {
-        ulong hash = ComputeHash(isFinal, finalOutput, transitions);
         if (_map is not null)
         {
             var key = new NodeKey();
@@ -96,7 +94,8 @@ internal sealed class NodeRegistry
         cells[row] = cell;
     }
 
-    private static ulong ComputeHash(bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions)
+    // Computed once by the caller and passed to TryGet and, on a miss, Add.
+    public static ulong ComputeHash(bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions)
     {
         ulong h = (_fnvBasis ^ (isFinal ? 1UL : 0UL)) * _fnvPrime;
         h = (h ^ finalOutput) * _fnvPrime;

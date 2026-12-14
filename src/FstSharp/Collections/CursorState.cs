@@ -54,24 +54,27 @@ internal struct CursorState<TAutomaton, TState>
         {
             ref Frame frame = ref _frames![_depth - 1];
             int length = _depth - 1;
-            var node = new Node(file, frame.Address);
             if (frame.Next < 0)
             {
+                // Decode once on first visit; returning to this frame reuses the cached node.
+                frame.Node = new Node(file, frame.Address);
                 bool seeking = frame.LowerTight && length < _fromLength;
-                frame.Next = seeking ? node.LowerBound(_bounds![length]) : 0;
-                if (!seeking && node.IsFinal && _automaton.IsMatch(in frame.State))
+                frame.Next = seeking ? frame.Node.LowerBound(file, _bounds![length]) : 0;
+                if (!seeking && frame.Node.IsFinal && _automaton.IsMatch(in frame.State))
                 {
                     _keyLength = length;
-                    Value = frame.Sum + node.FinalOutput;
+                    Value = frame.Sum + frame.Node.FinalOutput(file);
                     return true;
                 }
             }
 
+            // Valid until Push, which may reallocate _frames; the loop breaks right after Push.
+            ref readonly Node node = ref frame.Node;
             int count = node.TransitionCount;
             bool descended = false;
             while (frame.Next < count)
             {
-                node.TransitionAt(frame.Next++, out byte input, out ulong output, out ulong target);
+                node.TransitionAt(file, frame.Next++, out byte input, out ulong output, out ulong target);
                 bool upper = false;
                 if (frame.UpperTight)
                 {
@@ -157,6 +160,7 @@ internal struct CursorState<TAutomaton, TState>
     private struct Frame
     {
         public ulong Address;
+        public Node Node;
         public ulong Sum;
         public TState State;
         public int Next;

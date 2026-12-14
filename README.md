@@ -183,15 +183,15 @@ Measured with BenchmarkDotNet on an AMD Ryzen 9 9950X, .NET 10.0.15. Full tables
 
 | Operation (20,000 random keys, in memory) | Mean | Allocated |
 |---|---:|---:|
-| `TryGetValue`, hit | 72 ns | 0 B |
-| `TryGetValue`, miss | 23.6 ns | 0 B |
-| Full `Stream()` pass | 2.25 ms | 0 B |
+| `TryGetValue`, hit | 30.3 ns | 0 B |
+| `TryGetValue`, miss | 24.2 ns | 0 B |
+| Full `Stream()` pass | 1.28 ms | 0 B |
 
 Compared at 1,000,000 random ASCII keys (ShortRun, details in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#comparison-with-dictionary-frozendictionary-and-arraybinarysearch)):
 
 | | FstMap | Dictionary | FrozenDictionary | sorted `string[]` + BinarySearch |
 |---|---:|---:|---:|---:|
-| Hit lookup | 111 ns | 6.6 ns | 9.4 ns | 183 ns |
+| Hit lookup | 51.7 ns | 6.6 ns | 9.4 ns | 183 ns |
 | Resident size | 16.4 MB | 93.5 MB | 125.6 MB | 61.0 MB |
 
 Use a hash table when lookup speed is all that matters. Use the FST when size, memory mapping or ordered queries matter.
@@ -204,8 +204,8 @@ Implemented: binary format, builder, exact lookup, SIMD transition search, order
 
 Planned:
 
-- **Prefix and range scans:** streaming costs about 100 ns per key, for both `StreamPrefix` and a full `Stream()`. Suspected cause: `MoveNext` decodes a node again (`new Node(...)`) every time it returns to a frame, so each emitted key pays for several node decodes. Idea: cache the decoded node (transition count, field offsets) in the frame. Profile first.
-- **Builder:** a 20k-key build takes 9 ms and allocates 3.6 MB, mostly the fixed 10,000-row node registry allocated up front. Idea: allocate registry rows lazily, or size them to the input.
+- **Prefix and range scans:** streaming costs about 65 to 70 ns per key, down from about 100 ns since each cursor frame caches its decoded node. The rest is unprofiled. Suspects: the frame size (about 100 bytes with the cached node) and the automaton calls made per transition. Idea: pack `Node` tighter. Profile first.
+- **Builder:** a 20k-key build takes 8.3 ms and allocates 2.9 MB; a 1M-key build takes 254 ms. Hashing each node once instead of twice did not move it measurably, so the cost is elsewhere and needs a profile. A flat slab of fixed-width registry slots was considered and rejected: it would allocate about 1.4 MB up front even for tiny builds.
 - **Realistic benchmarks:** random tokens barely compress. Add a real corpus (word list, URLs) for size, plus time to first lookup from a file against rebuilding a `Dictionary`.
 - **100% line and branch coverage** of `src/FstSharp`, measured in CI.
 

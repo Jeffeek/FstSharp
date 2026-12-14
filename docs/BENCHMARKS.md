@@ -33,16 +33,16 @@ Shipped: S below 16, V from 16 (`Vector256` from 32).
 BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
 AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
 .NET SDK 10.0.404, .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT x86-64-v4
-IterationCount=15 LaunchCount=1 WarmupCount=5
+Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 ```
 
-| Method | Mean | Error | Allocated |
-|---|---:|---:|---:|
-| TryGetValueHit | 71.98 ns | 2.78 ns | 0 |
-| TryGetValueMiss | 23.58 ns | 0.79 ns | 0 |
-| StreamDrain | 2.25 ms | 0.09 ms | 0 |
+| Method | Before | After | Error (after) | Allocated |
+|---|---:|---:|---:|---:|
+| TryGetValueHit | 65.7 ns | 30.3 ns | 1.25 ns | 0 |
+| TryGetValueMiss | 22.7 ns | 24.2 ns | 2.81 ns | 0 |
+| StreamDrain | 2.15 ms | 1.28 ms | 0.19 ms | 0 |
 
-These were measured after the `FstBytes` refactor. There is no earlier baseline for them.
+Before is the ShortRun after the `Pack = 1` transition change. After adds two read-path changes: the slim lookup step with masked 8-byte reads, and caching the decoded node in each cursor frame. The miss change is within the error. The first `FstBytes` measurement (15 iterations) was 72.0 ns / 23.6 ns / 2.25 ms.
 
 ## Comparison with Dictionary, FrozenDictionary and Array.BinarySearch
 
@@ -57,16 +57,18 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 
 | Operation | Keys | FstMap | Dictionary | FrozenDictionary | BinarySearch |
 |---|---:|---:|---:|---:|---:|
-| Hit | 20,000 | 90.2 ns | 5.0 ns | 4.1 ns | 18.1 ns |
-| Miss | 20,000 | 30.0 ns | 3.7 ns | 3.0 ns | 19.9 ns |
-| Build | 20,000 | 9.02 ms | 0.35 ms | 1.43 ms | - |
-| Prefix | 20,000 | 1.48 us | - | - | 0.05 us |
-| Hit | 1,000,000 | 110.9 ns | 6.6 ns | 9.4 ns | 183.3 ns |
-| Miss | 1,000,000 | 52.3 ns | 4.9 ns | 5.3 ns | 211.0 ns |
-| Build | 1,000,000 | 273 ms | 76 ms | 174 ms | - |
-| Prefix | 1,000,000 | 73.5 us | - | - | 2.5 us |
+| Hit | 20,000 | 37.7 ns | 5.0 ns | 4.1 ns | 18.1 ns |
+| Miss | 20,000 | 24.2 ns | 3.7 ns | 3.0 ns | 19.9 ns |
+| Build | 20,000 | 8.33 ms | 0.35 ms | 1.43 ms | - |
+| Prefix | 20,000 | 1.07 us | - | - | 0.05 us |
+| Hit | 1,000,000 | 51.7 ns | 6.6 ns | 9.4 ns | 183.3 ns |
+| Miss | 1,000,000 | 39.1 ns | 4.9 ns | 5.3 ns | 211.0 ns |
+| Build | 1,000,000 | 254 ms | 76 ms | 174 ms | - |
+| Prefix | 1,000,000 | 54.5 us | - | - | 2.5 us |
 
-Lookups and prefix scans allocate nothing for any structure. Build allocations: FST 3.6 MB / 16.0 MB (20k / 1M), Dictionary 0.6 MB / 32.6 MB, FrozenDictionary 1.9 MB / 101 MB. The 3-iteration runs have errors of up to 3x the standard deviation, and up to 160% for the 1M FST miss, so read these as rough ratios.
+The FstMap column was re-measured after the lookup, cursor and builder-hash changes. The earlier run was 90.2 ns / 30.0 ns / 9.02 ms / 1.48 us at 20k and 110.9 ns / 52.3 ns / 273 ms / 73.5 us at 1M. The baseline columns come from that earlier run on the same machine.
+
+Lookups and prefix scans allocate nothing for any structure. Build allocations: FST 2.9 MB / 11.5 MB (20k / 1M), Dictionary 0.6 MB / 32.6 MB, FrozenDictionary 1.9 MB / 101 MB. The 3-iteration runs have errors of up to 3x the standard deviation, and up to 160% for the 1M FST miss, so read these as rough ratios.
 
 Resident size, from the FST file length and the `GC.GetTotalMemory(true)` delta while building each baseline. The string-based sizes include the key strings.
 
@@ -77,11 +79,11 @@ Resident size, from the FST file length and the `GC.GetTotalMemory(true)` delta 
 
 Takeaways:
 
-- The hash tables look up keys 10 to 20 times faster than the FST. The FST is not a hash-table replacement for speed.
+- The hash tables look up keys 5 to 9 times faster than the FST. The FST is not a hash-table replacement for speed.
 - The FST is 3.7 times smaller than the bare sorted `string[]` and 5.7 to 7.6 times smaller than the hash tables. It is also a file that opens in O(1) and can be memory-mapped, so it costs no heap.
-- `BinarySearch` slows with size as cache misses grow. At 1M keys the FST beats it by 1.7x on hits and 4x on misses.
-- Prefix scans walk a sorted array about 30 times faster than the FST cursor rebuilds keys, but the array has to stay on the heap. Only the FST and the array support ordered queries at all.
-- FST build at 20k keys is dominated by the fixed cost of the 10,000-row node registry. At 1M it is 1.6 times slower than `ToFrozenDictionary`.
+- `BinarySearch` slows with size as cache misses grow. At 20k it is still 2 times faster than the FST on hits; at 1M the FST beats it by 3.5x on hits and 5.4x on misses.
+- Prefix scans walk a sorted array about 20 times faster than the FST cursor rebuilds keys, but the array has to stay on the heap. Only the FST and the array support ordered queries at all.
+- FST build at 20k keys is dominated by the fixed cost of the 10,000-row node registry. At 1M it is 1.5 times slower than `ToFrozenDictionary`.
 
 ## Levenshtein
 

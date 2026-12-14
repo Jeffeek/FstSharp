@@ -85,6 +85,12 @@ Each step compares a vector against the broadcast input, takes `ExtractMostSigni
 
 Why: measured on a Ryzen 9 9950X, the scalar scan ties the vector code at n = 8 and loses from n = 16 (2.3 ns vs 0.5 ns). `MemoryExtensions.IndexOf` is faster than scalar from n = 16 but the hand-written vector code beats it by 19% to 54% at every n >= 16, so the vector code ships. Numbers are in BENCHMARKS.md.
 
+### Exact lookup
+
+`Node.TryLookup` doesn't build a `Node` per key byte. A static `Step` decodes only what that step needs: the input, and for a match its output and target. A middle node never reads its final output. The validation is the same as the `Node` constructor's, in the same order, so corrupt files throw the same exceptions. The final node is decoded once at the end, and `FinalOutput(file)` is read only on demand.
+
+Packed integers are read with `PackedUInt.ReadUnchecked`: one unaligned 8-byte load and a branch-free mask (two half shifts, so width 0 and width 8 need no special case). This is in range because of an invariant documented in `Node.cs`. Node addresses lie in [HeaderSize, N - FooterSize): the root through `FstLayout.Parse`, targets through `ResolveTarget` and the OneTransNext guard. `Down` keeps every field offset in [HeaderSize, address]. So single-byte reads stay in range, and an 8-byte load at any field offset ends before the 20-byte footer does. `FstBytes.At`, `ReadUInt64Unchecked` and `SliceUnchecked` assert this in Debug builds and skip the check in Release.
+
 ### Corruption contract
 
 All of the following throw `InvalidDataException`; readers never perform an out-of-range read:
@@ -99,7 +105,7 @@ The full CRC check runs only in an explicit `Verify()`.
 
 ## Data access
 
-- All readers take `FstBytes`, a `ref struct` view with a `ulong` length. `Slice` checks `offset <= Length && (ulong)length <= Length - offset`, so the check itself cannot overflow, and the throw helper is `[DoesNotReturn]` and `NoInlining`. Files of any size are addressable.
+- All readers take `FstBytes`, a `ref struct` view with a `ulong` length. `Slice` checks `offset <= Length && (ulong)length <= Length - offset`, so the check itself cannot overflow, and the throw helper is `[DoesNotReturn]` and `NoInlining`. Files of any size are addressable. `Node` alone uses the unchecked readers, and only on offsets it has validated (see Exact lookup).
 - `Open(ReadOnlyMemory<byte>)` builds the view from `Memory.Span` on every call. Nothing is pinned, and the caller keeps the memory alive and unchanged.
 - `OpenFile(path)` opens the file with `FileShare.Read` and maps it read-only. It acquires the view pointer once and keeps it until `Dispose`. Opening does no checksum pass.
 - Disposal: `Dispose` is idempotent and releases the pointer, the view and the file, so the file can be deleted right after. Every member except `Count` then throws `ObjectDisposedException`. Dispose all cursors first.
@@ -111,7 +117,7 @@ The full CRC check runs only in an explicit `Verify()`.
 
 Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in the [package README](../src/FstSharp/README.md#streaming). The type is not named `FstStream` because CA1711 rejects type names ending in `Stream`.
 
-- Order: an explicit DFS stack of frames (node address, output sum, automaton state, next transition index). A node's final key is emitted before its transitions, and transitions are visited in ascending input order, so keys come out in ascending byte order with the empty key first.
+- Order: an explicit DFS stack of frames (node address, decoded node, output sum, automaton state, next transition index). The node is decoded on a frame's first visit and cached there, so returning to the frame after a child costs no decoding. `Node` is a plain `readonly struct` and holds no file view, which is what lets it live in the pooled frame array. Its readers take the `FstBytes` as a parameter. A node's final key is emitted before its transitions, and transitions are visited in ascending input order, so keys come out in ascending byte order with the empty key first.
 - Seek: each frame carries `LowerTight` (the path so far equals the `from` prefix) and `UpperTight` (it equals the `to` prefix). A lower-tight frame starts at `Node.LowerBound(from[depth])`, a binary search over the inputs, and does not emit its own final key while `from` is longer than the path. Only the frame on the exact `from` byte stays tight, so a seek touches one node per byte of `from`.
 - End bound: in an upper-tight frame, an input above `to[depth]`, or equal to the last byte of `to`, means every remaining key is >= `to`, so the cursor clears its stack and stops instead of scanning on.
 - Prefix: `StreamPrefix(p)` is `[p, successor(p))`. The successor drops trailing `0xFF` bytes and increments the last remaining byte; an empty or all-`0xFF` prefix has no successor and becomes `StreamFrom(p)`.
@@ -135,7 +141,7 @@ Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in th
 - Daciuk-style incremental construction with a stack of unfinished nodes for the current key prefix.
 - Outputs are `ulong`. A shared prefix keeps the min of the outputs along it; the remainder is pushed down to later transitions or the final output.
 - Keys must be strictly ascending; an out-of-order or duplicate key throws `ArgumentException`.
-- NodeRegistry: 10_000 rows x 2 cells with per-row LRU. Hash is FNV-1a over u64 words: final, finalOutput, then input, output and target for each transition.
+- NodeRegistry: 10_000 rows x 2 cells with per-row LRU. Hash is FNV-1a over u64 words: final, finalOutput, then input, output and target for each transition. `FstBuilder.Compile` computes the hash once and passes it to both `TryGet` and, on a miss, `Add`.
 - A bounded registry yields a near-minimal FST; rows = 0 means exact minimization.
 
 ### Attribution

@@ -184,13 +184,14 @@ public sealed class FstBuilder : IDisposable
             return WriteNode(node.IsFinal, node.FinalOutput, transitions);
         }
 
-        if (_registry.TryGet(node.IsFinal, node.FinalOutput, transitions, out ulong address))
+        ulong hash = NodeRegistry.ComputeHash(node.IsFinal, node.FinalOutput, transitions);
+        if (_registry.TryGet(hash, node.IsFinal, node.FinalOutput, transitions, out ulong address))
         {
             return address;
         }
 
         address = WriteNode(node.IsFinal, node.FinalOutput, transitions);
-        _registry.Add(node.IsFinal, node.FinalOutput, transitions, address);
+        _registry.Add(hash, node.IsFinal, node.FinalOutput, transitions, address);
         return address;
     }
 

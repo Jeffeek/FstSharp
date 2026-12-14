@@ -19,6 +19,15 @@ internal static class PackedUInt
         }
     }
 
+    // One unaligned 8-byte load plus a mask; the caller guarantees offset + 8 is inside the file.
+    public static ulong ReadUnchecked(FstBytes file, ulong offset, int width)
+    {
+        Debug.Assert(width is >= 0 and <= 8);
+        int half = width << 2;
+        // Two half shifts so width 8 gives a full mask and width 0 gives zero, without a branch.
+        return file.ReadUInt64Unchecked(offset) & (((1UL << half) << half) - 1);
+    }
+
     public static ulong Read(ReadOnlySpan<byte> source, int width)
     {
         Debug.Assert(width is >= 0 and <= 8);
