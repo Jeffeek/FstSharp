@@ -11,8 +11,9 @@
     <Copyright>Copyright (c) 2026 Mikhail Ilyushin</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>fst;finite-state-transducer;automata</PackageTags>
-    <RepositoryUrl>https://github.com/FstSharp/FstSharp</RepositoryUrl>
+    <PackageTags>fst;finite-state-transducer;automata;levenshtein;fuzzy-search;prefix-search;memory-mapped;aot</PackageTags>
+    <PackageProjectUrl>https://github.com/Jeffeek/FstSharp</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Jeffeek/FstSharp</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
   <ItemGroup>

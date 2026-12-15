@@ -1,8 +1,34 @@
 # FstSharp Benchmarks
 
-## Transition lookup (AnyTrans)
+This page shows where FstSharp is fast, where it is slow, and how reliable each number is.
 
-`TransitionLookupBenchmarks`, mean ns per lookup over random ascending inputs, half hits at random positions and half misses.
+## Summary
+
+**Where FstSharp is good:**
+
+| Strength | Evidence |
+|---|---|
+| Small resident size | 1M keys: 16.5 MB, against 61.0 MB for a sorted `string[]` and 93.5 to 125.6 MB for the hash tables. |
+| No heap cost when memory-mapped | The file is the structure, and opening it does not deserialize anything. |
+| Lookups that scale with key count better than binary search | At 1M keys, hits take 54 ns against 183 ns for `Array.BinarySearch`. |
+| Ordered, fuzzy and regex queries with no allocations | Levenshtein distance 1 over 20,000 words: 11.6 us. Distance 2: 114 us. |
+| Lopsided set operations | 1,000-key set intersected with a 200,000-key map: 0.28 ms. |
+| Zero allocation on every read path | Every lookup, scan, search and set-operation benchmark allocates 0 B. |
+
+**Where FstSharp is slow:**
+
+| Weakness | Evidence |
+|---|---|
+| Exact lookup against a hash table | 6 to 10 times slower than `Dictionary` and `FrozenDictionary` at both sizes. |
+| Exact lookup at small sizes | At 20,000 keys, `Array.BinarySearch` is 2.2 times faster on hits. |
+| Prefix scans | About 17 times slower than walking a sorted array, because the cursor rebuilds every key. |
+| Build time | 15 times slower than filling a `Dictionary` at 20,000 keys and 3 times slower at 1M. Most of the 20,000-key cost is the fixed 10,000-row node registry. |
+
+If exact lookup speed is all that matters and the data fits in memory, use a hash table.
+
+## Methodology and caveats
+
+All numbers come from one machine:
 
 ```
 BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
@@ -11,49 +37,22 @@ AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
 Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 ```
 
-| n | S scalar | B `IndexOf` | V vector |
-|---:|---:|---:|---:|
-| 4 | 0.76 | 1.13 | 0.78 |
-| 8 | 1.35 | 1.36 | 1.36 |
-| 16 | 2.32 | 1.10 | 0.50 |
-| 32 | 4.52 | 1.08 | 0.49 |
-| 64 | 9.63 | 1.06 | 0.73 |
-| 128 | 21.52 | 1.34 | 0.88 |
-| 256 | 31.77 | 1.34 | 1.08 |
+Read them with these caveats:
 
-The n = 16 row is a re-run with 15 iterations and 5 warmups because the 3-iteration run had an error larger than the mean. All rows allocate nothing.
+- **ShortRun is noisy.** Three iterations give wide error bars, sometimes larger than the mean, and the same code moves by 10 to 15% between runs. Treat the numbers as rough ratios, not exact timings. The Error column is shown wherever it matters.
+- **Random keys are close to the worst case for size.** Random tokens share few prefixes and suffixes, so they compress poorly. Real vocabularies (words, URLs, paths) should compress better, but that has not been measured yet.
+- **Everything is in memory and warm.** Memory-mapped files on a cold page cache add page-fault cost that these benchmarks do not include.
+- **Encoding is excluded.** FST probes are pre-encoded UTF-8; the baselines use `string` keys. A caller that starts from `string` pays the encoding cost on top.
 
-Shipped: S below 16, V from 16 (`Vector256` from 32).
+To run them:
 
-## Map lookup and streaming
-
-`LookupBenchmarks`, an in-memory `FstMap` of 20,000 random keys of 4 to 16 bytes. Hit and miss are the mean per lookup over 1,024 probes; StreamDrain is one full `Stream()` pass.
-
+```bash
+dotnet run -c Release --project benchmarks/FstSharp.Benchmarks
 ```
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
-AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
-.NET SDK 10.0.404, .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT x86-64-v4
-Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
-```
-
-| Method | Before | After | Error (after) | Allocated |
-|---|---:|---:|---:|---:|
-| TryGetValueHit | 65.7 ns | 32.4 ns | 20.2 ns | 0 |
-| TryGetValueMiss | 22.7 ns | 25.7 ns | 2.26 ns | 0 |
-| StreamDrain | 2.15 ms | 1.08 ms | 0.17 ms | 0 |
-
-Before is the ShortRun after the `Pack = 1` transition change. After adds four read-path changes: the slim lookup step with masked 8-byte reads, caching the decoded node in each cursor frame, reusing a frame for its last child, and packing `Node` to 40 bytes. StreamDrain went 2.15 → 1.28 → 1.14 → 1.03–1.08 ms across those steps. The hit error in this run is wide; earlier runs of the same code gave 29.5 to 30.3 ns. A OneTransNext fast path in the lookup loop was measured and rejected: hits got 9% faster at 20k, but misses got 35 to 44% slower. The first `FstBytes` measurement (15 iterations) was 72.0 ns / 23.6 ns / 2.25 ms.
 
 ## Comparison with Dictionary, FrozenDictionary and Array.BinarySearch
 
-`ComparisonBenchmarks`: random tokens over `[a-z0-9]`, 4 to 24 characters, with `ulong` values. Baselines use `string` keys with `StringComparer.Ordinal`. `BinarySearch` runs over a sorted `string[]`, where ordinal order equals byte order for ASCII. FST probes are pre-encoded UTF-8, so encoding cost is excluded on both sides. Hit and miss are the mean per lookup over 1,024 probes. Build inserts the sorted keys; the FST writes to `Stream.Null`. Prefix is the mean per 2-character prefix over 64 prefixes, counting the matches (about 15 per prefix at 20k, about 770 at 1M).
-
-```
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
-AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
-.NET SDK 10.0.404, .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT x86-64-v4
-Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
-```
+`ComparisonBenchmarks`: random tokens over `[a-z0-9]`, 4 to 24 characters, with `ulong` values. Baselines use `string` keys with `StringComparer.Ordinal`. `BinarySearch` runs over a sorted `string[]`, where ordinal order equals byte order for ASCII. Hit and miss are the mean per lookup over 1,024 probes. Build inserts the sorted keys; the FST writes to `Stream.Null`. Prefix is the mean per 2-character prefix over 64 prefixes, counting the matches (about 15 per prefix at 20k, about 770 at 1M).
 
 | Operation | Keys | FstMap | Dictionary | FrozenDictionary | BinarySearch |
 |---|---:|---:|---:|---:|---:|
@@ -66,9 +65,9 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 | Build | 1,000,000 | 232 ms | 76 ms | 174 ms | - |
 | Prefix | 1,000,000 | 43.0 us | - | - | 2.5 us |
 
-The FstMap column was re-measured after the lookup, cursor and builder-registry changes. Hits vary between 34 and 40 ns (20k) and 51 and 54 ns (1M) across runs of the same code. The earlier run was 90.2 ns / 30.0 ns / 9.02 ms / 1.48 us at 20k and 110.9 ns / 52.3 ns / 273 ms / 73.5 us at 1M. The baseline columns come from that earlier run on the same machine.
+FstMap hits vary between 34 and 40 ns (20k) and 51 and 54 ns (1M) across runs of the same code, and the 1M miss has an error of up to 160%. The baseline columns come from an earlier run on the same machine; their code did not change.
 
-Lookups and prefix scans allocate nothing for any structure. Build allocations: FST 1.7 MB / 11.5 MB (20k / 1M), Dictionary 0.6 MB / 32.6 MB, FrozenDictionary 1.9 MB / 101 MB. The 3-iteration runs have errors of up to 3x the standard deviation, and up to 160% for the 1M FST miss, so read these as rough ratios.
+Lookups and prefix scans allocate nothing for any structure. Build allocations: FST 1.7 MB / 11.5 MB (20k / 1M), Dictionary 0.6 MB / 32.6 MB, FrozenDictionary 1.9 MB / 101 MB.
 
 Resident size, from the FST file length and the `GC.GetTotalMemory(true)` delta while building each baseline. The string-based sizes include the key strings.
 
@@ -77,26 +76,29 @@ Resident size, from the FST file length and the `GC.GetTotalMemory(true)` delta 
 | 20,000 | 0.35 MB | 1.22 MB | 1.81 MB | 2.71 MB |
 | 1,000,000 | 16.5 MB | 61.0 MB | 93.5 MB | 125.6 MB |
 
-The registry's multiply-high row mapping deduplicates slightly differently from the old `%`: the 1M file grew from 16,433,755 to 16,487,309 B (+0.33%) and the 20k file from 348,074 to 348,228 B (+0.04%), in exchange for builds about 13% faster.
+What this shows:
 
-Takeaways:
+- **Size:** the FST is 3.5 to 3.7 times smaller than the bare sorted array and 5.2 to 7.7 times smaller than the hash tables. It is also a file that opens in O(1) and can be memory-mapped, so it costs no heap.
+- **Exact lookup:** the hash tables are 6 to 10 times faster. The FST is not a hash-table replacement for speed.
+- **Scaling:** `BinarySearch` slows as cache misses grow. At 20k it is 2.2 times faster than the FST on hits; at 1M the FST is 3.4 times faster on hits and 5.4 times faster on misses.
+- **Prefix scans:** a sorted array is about 17 times faster, but it has to stay on the heap. The hash tables cannot answer the question at all.
+- **Build:** at 20k keys the FST build is dominated by the fixed cost of the 10,000-row node registry. At 1M it is 3 times slower than `Dictionary` and 1.3 times slower than `ToFrozenDictionary`.
 
-- The hash tables look up keys 6 to 10 times faster than the FST. The FST is not a hash-table replacement for speed.
-- The FST is 3.7 times smaller than the bare sorted `string[]` and 5.7 to 7.6 times smaller than the hash tables. It is also a file that opens in O(1) and can be memory-mapped, so it costs no heap.
-- `BinarySearch` slows with size as cache misses grow. At 20k it is still 2.2 times faster than the FST on hits; at 1M the FST beats it by 3.4x on hits and 5.4x on misses.
-- Prefix scans walk a sorted array about 17 times faster than the FST cursor rebuilds keys, but the array has to stay on the heap. Only the FST and the array support ordered queries at all.
-- FST build at 20k keys is dominated by the fixed cost of the 10,000-row node registry. At 1M it is 1.3 times slower than `ToFrozenDictionary`.
+## Map lookup and streaming
+
+`LookupBenchmarks`: an in-memory `FstMap` of 20,000 random keys of 4 to 16 bytes over the full byte range. Hit and miss are the mean per lookup over 1,024 probes; StreamDrain is one full `Stream()` pass.
+
+| Method | Mean | Error | Allocated |
+|---|---:|---:|---:|
+| TryGetValueHit | 32.4 ns | 20.2 ns | 0 |
+| TryGetValueMiss | 25.7 ns | 2.26 ns | 0 |
+| StreamDrain | 1.08 ms | 0.17 ms | 0 |
+
+The hit error in this run is wide; other runs of the same code gave 29.5 to 30.3 ns. These keys differ from the comparison benchmark (shorter, full byte range), which is why the hit time is lower than the 39.6 ns above. StreamDrain is about 55 ns per key.
 
 ## Levenshtein
 
 `LevenshteinBenchmarks`: an in-memory `FstMap` of 20,000 random a-z words of 1 to 12 letters, and a 10-letter query taken from the dictionary. Construct builds the DFA. Search drains one `Search` cursor and counts the hits.
-
-```
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
-AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
-.NET SDK 10.0.404, .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT x86-64-v4
-Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
-```
 
 | Method | Distance | Mean | Error | Allocated |
 |---|---:|---:|---:|---:|
@@ -105,23 +107,11 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 | Construct | 2 | 25.64 us | 3.04 us | 34,128 B |
 | Search | 2 | 113.51 us | 20.57 us | 0 |
 
-Search was 13.22 / 138.45 us before the cursor changes (frame node cache, frame reuse, packed `Node`).
-
-Construction allocates only the DFA tables and their working rows. Search allocates nothing.
+Construction allocates only the DFA tables and their working rows, and one automaton can be reused across searches and threads. Search allocates nothing. Distance 2 visits far more of the FST than distance 1, so it costs about 10 times more. The distance-1 error is larger than its mean; treat it as "around 10 us".
 
 ## Regex
 
 `RegexBenchmarks`: the same 20,000-word a-z dictionary as the Levenshtein benchmark. Construct builds the DFA. Search drains one `Search` cursor and counts the hits.
-
-```
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
-AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
-.NET SDK 10.0.404
-  [Host]   : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
-  ShortRun : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
-
-Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
-```
 
 | Method | Pattern | Mean | Error | Allocated |
 |---|---|---:|---:|---:|
@@ -131,23 +121,51 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 | Search | `[a-z]*ing` | 658,116.2 ns | 54,758.0 ns | 0 |
 | Search | `.*` | 799,496.2 ns | 69,901.8 ns | 0 |
 
-`.*` accepts every key, so its search is the full traversal. Search allocates nothing. The two full-traversal searches were 1.23 / 1.18 ms before the cursor changes. Construction is unchanged, within its wide error.
+Search cost depends on how much of the FST the pattern can prune. A pattern with a literal prefix (`foo|bar|baz`) skips almost everything and finishes in 0.36 us. A pattern that starts with `[a-z]*` has to visit nearly every node, so it costs about as much as the full traversal (`.*`, 0.80 ms). Construction errors are wide; treat them as "a few microseconds".
 
 ## Set operations
 
 `SetOpBenchmarks`: two in-memory maps A and B of 200,000 random keys of 4 to 16 bytes that share 100,221 keys, and a 1,000-key set (500 keys of A, 500 random). Each method drains one `FstOp` cursor and counts the keys.
 
-```
-BenchmarkDotNet v0.15.8, Windows 11 (10.0.26100.6584/24H2/2024Update/HudsonValley)
-AMD Ryzen 9 9950X 4.30GHz, 1 CPU, 32 logical and 16 physical cores
-.NET SDK 10.0.404, .NET 10.0.15 (10.0.1526.53008), X64 RyuJIT x86-64-v4
-Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
-```
+| Method | Mean | Error | Allocated |
+|---|---:|---:|---:|
+| IntersectSmallLarge (1k ∩ 200k) | 0.284 ms | 0.10 ms | 0 |
+| IntersectBalanced (200k ∩ 200k) | 31.34 ms | 1.95 ms | 0 |
+| Union (200k ∪ 200k) | 44.07 ms | 2.82 ms | 0 |
 
-| Method | Before seeking | After | Error (after) | Allocated |
-|---|---:|---:|---:|---:|
-| IntersectSmallLarge (1k ∩ 200k) | 11.98 ms | 0.284 ms | 0.10 ms | 0 |
-| IntersectBalanced (200k ∩ 200k) | 42.16 ms | 31.34 ms | 1.95 ms | 0 |
-| Union (control) | 43.61 ms | 44.07 ms | 2.82 ms | 0 |
+An intersection lets a lagging input take one plain step, then seek to the largest current key if it is still behind. A small set intersected with a large map therefore skips the large map's gaps instead of streaming them: before seeking, the same benchmark took 11.98 ms. A union has to emit every key of both inputs, so it cannot skip anything; at about 300,000 output keys it costs about 150 ns per key. Seeks rent from `ArrayPool`, so the steady state allocates nothing.
 
-Without seeking, an intersection streams every key of every input. Now a lagging input takes one plain step, then seeks to the largest current key if it is still behind, so small ∩ large is 42x faster. Seeks rent from `ArrayPool`, so the steady state still allocates nothing.
+## Internals: transition lookup
+
+`TransitionLookupBenchmarks` measures one internal step: finding an input byte among a node's `n` sorted transitions. Mean ns per lookup over random ascending inputs, half hits at random positions and half misses.
+
+| n | Scalar | `IndexOf` | Vector |
+|---:|---:|---:|---:|
+| 4 | 0.76 | 1.13 | 0.78 |
+| 8 | 1.35 | 1.36 | 1.36 |
+| 16 | 2.32 | 1.10 | 0.50 |
+| 32 | 4.52 | 1.08 | 0.49 |
+| 64 | 9.63 | 1.06 | 0.73 |
+| 128 | 21.52 | 1.34 | 0.88 |
+| 256 | 31.77 | 1.34 | 1.08 |
+
+The n = 16 row is a re-run with 15 iterations and 5 warmups because the 3-iteration run had an error larger than the mean. All rows allocate nothing. Shipped: scalar below 16 transitions, vector from 16 (`Vector256` from 32).
+
+## Optimization history
+
+The same benchmarks before the read-path and builder work, for context:
+
+| Benchmark | First measurement | Now |
+|---|---:|---:|
+| `TryGetValue` hit (20k) | 65.7 ns | about 30 ns |
+| `TryGetValue` miss (20k) | 22.7 ns | about 25 ns (within noise) |
+| StreamDrain (20k) | 2.15 ms | 1.08 ms |
+| Comparison prefix scan (1M) | 73.5 us | 43.0 us |
+| Regex `.*` | 1.18 ms | 0.80 ms |
+| Levenshtein distance 2 | 138 us | 114 us |
+| Build (1M) | 273 ms | 232 ms |
+| Intersection 1k ∩ 200k | 11.98 ms | 0.28 ms |
+
+The changes: a slim lookup step with masked 8-byte reads, a decoded-node cache in each cursor frame, frame reuse for the last child, `Node` packed to 40 bytes, intersection seeking, and multiply-high row mapping in the builder registry. That last change deduplicates slightly differently from the old `%`: the 1M file grew by 0.33% (16,433,755 to 16,487,309 B) in exchange for builds about 13% faster.
+
+Measured and rejected: a fast path for single-transition nodes in the lookup loop. Hits got 9% faster at 20k, but misses got 35 to 44% slower.

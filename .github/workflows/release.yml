@@ -4,10 +4,28 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # never cancel a release in progress
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
 jobs:
-  release:
+  build:
+    name: Build, test and pack
     runs-on: ubuntu-latest
     steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       # actions/checkout cannot fetch SHA-256 repositories; switch back once it can.
       - name: Checkout (SHA-256 repo)
         shell: bash
@@ -17,17 +35,65 @@ jobs:
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${{ github.repository }}.git"
-      - uses: actions/setup-dotnet@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
       - run: dotnet restore
       - run: dotnet build -c Release --no-restore
       - run: dotnet test -c Release --no-build --project tests/FstSharp.Tests
+
       - name: Pack
         run: dotnet pack src/FstSharp -c Release --no-build -p:Version=${GITHUB_REF_NAME#v} -o nupkg
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload nupkg artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nupkg
-          path: nupkg/*.nupkg
+          path: nupkg/
+          if-no-files-found: error
+
+  # Separate job so only the push step can mint an OIDC token.
+  publish:
+    name: Publish to NuGet.org
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/FstSharp
+    permissions:
+      contents: read
+      id-token: write # NuGet trusted publishing (OIDC token exchange)
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Download nupkg
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nupkg
+          path: nupkg
+
+      # Exchanges the GitHub OIDC token for a short-lived (~1h) nuget.org key.
+      # Requires a trusted-publishing policy for this repo + workflow on nuget.org.
+      - name: NuGet login (OIDC -> short-lived API key)
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget-login
+        with:
+          user: ${{ secrets.NUGET_USER }} # nuget.org profile name that owns the policy
+
       - name: Push to nuget.org
-        run: dotnet nuget push "nupkg/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: >
+          dotnet nuget push "nupkg/*.nupkg"
+          --source "https://api.nuget.org/v3/index.json"
+          --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}"
+          --skip-duplicate

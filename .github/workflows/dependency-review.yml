@@ -1,0 +1,26 @@
+# Scans dependency changes in pull requests and flags known-vulnerable versions.
+# Mark this as a required check to block PRs that add vulnerable dependencies.
+name: Dependency Review
+
+on:
+  pull_request:
+    branches:
+      - "main"
+      - "release/**"
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      # No checkout: the action compares the PR's base and head through the
+      # dependency graph API, and actions/checkout cannot fetch SHA-256 repos.
+      - name: Dependency Review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1

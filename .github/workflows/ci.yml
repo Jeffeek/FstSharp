@@ -2,31 +2,43 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "release/**"]
   workflow_dispatch:
   schedule:
     - cron: "0 3 * * *"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
 jobs:
   build:
+    name: Build and test (${{ matrix.rid }})
     if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            rid: linux-x64
-            exe: ""
-          - os: windows-latest
-            rid: win-x64
-            exe: .exe
-          - os: macos-latest
-            rid: osx-arm64
-            exe: ""
+          - { os: ubuntu-24.04, rid: linux-x64, exe: "" }
+          - { os: windows-latest, rid: win-x64, exe: .exe }
+          - { os: macos-latest, rid: osx-arm64, exe: "" }
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       # actions/checkout cannot fetch SHA-256 repositories; switch back once it can.
       - name: Checkout (SHA-256 repo)
         shell: bash
@@ -36,22 +48,46 @@ jobs:
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${{ github.repository }}.git"
-      - uses: actions/setup-dotnet@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
       - run: dotnet restore
       - run: dotnet build -c Release --no-restore
-      - run: dotnet test -c Release --no-build --project tests/FstSharp.Tests
+
+      - name: Test with coverage
+        run: >
+          dotnet test -c Release --no-build --project tests/FstSharp.Tests
+          --results-directory "${{ github.workspace }}/artifacts/test-results"
+          --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: ${{ github.workspace }}/artifacts/test-results
+          flags: ${{ matrix.rid }}
+          fail_ci_if_error: false
+
       - name: Publish AOT smoke
         run: dotnet publish tests/FstSharp.AotSmoke -c Release -r ${{ matrix.rid }} -p:PublishAot=true -p:TreatWarningsAsErrors=true -o aot-out
+
       - name: Run AOT smoke
         shell: bash
         run: ./aot-out/FstSharp.AotSmoke${{ matrix.exe }}
 
   stress:
+    name: Stress tests
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
       # actions/checkout cannot fetch SHA-256 repositories; switch back once it can.
       - name: Checkout (SHA-256 repo)
         shell: bash
@@ -61,7 +97,10 @@ jobs:
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           git remote set-url origin "https://github.com/${{ github.repository }}.git"
-      - uses: actions/setup-dotnet@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
       - run: dotnet test -c Release --project tests/FstSharp.StressTests --filter-trait "Category=Stress"

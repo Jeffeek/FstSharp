@@ -1,0 +1,127 @@
+name: NuGet Package Activity Monitor
+
+# Checks when FstSharp was last published to nuget.org and opens an issue once
+# it has gone more than 300 days without a release.
+
+on:
+  schedule:
+    # Monthly, so the 300-day warning always fires well before day 365.
+    - cron: "0 0 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  PACKAGE_ID: FstSharp
+
+jobs:
+  check-package-activity:
+    name: Check FstSharp activity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      # No checkout needed: only nuget.org and the issues API are used.
+      - name: Get latest version and publish date
+        id: nuget_info
+        shell: bash
+        run: |
+          set -euo pipefail
+          ID="${PACKAGE_ID,,}"
+
+          VERSION=$(curl -fsS "https://api.nuget.org/v3-flatcontainer/$ID/index.json" | jq -r '.versions[-1] // empty') || VERSION=""
+          if [[ -z "$VERSION" ]]; then
+            echo "$PACKAGE_ID is not published to nuget.org yet; skipping."
+            {
+              echo "needs_update=false"
+              echo "latest_version="
+              echo "publish_date="
+              echo "days_since_publish=0"
+              echo "days_until_unlisted=N/A"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # semver2 index, so prerelease versions like 1.0.0-preview.1 are included.
+          PUBLISH_DATE=$(curl -fsS --compressed "https://api.nuget.org/v3/registration5-gz-semver2/$ID/index.json" | jq -r '.items[-1].items[-1].catalogEntry.published')
+          DAYS_SINCE=$(( ($(date +%s) - $(date -d "$PUBLISH_DATE" +%s)) / 86400 ))
+          echo "Latest: $VERSION, published $PUBLISH_DATE ($DAYS_SINCE days ago)"
+
+          {
+            echo "latest_version=$VERSION"
+            echo "publish_date=$PUBLISH_DATE"
+            echo "days_since_publish=$DAYS_SINCE"
+            if (( DAYS_SINCE > 300 )); then
+              echo "needs_update=true"
+              echo "days_until_unlisted=$((365 - DAYS_SINCE))"
+            else
+              echo "needs_update=false"
+              echo "days_until_unlisted=N/A"
+            fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create issue if none is open
+        if: steps.nuget_info.outputs.needs_update == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.nuget_info.outputs.latest_version }}
+          PUBLISH_DATE: ${{ steps.nuget_info.outputs.publish_date }}
+          DAYS_SINCE: ${{ steps.nuget_info.outputs.days_since_publish }}
+          DAYS_UNTIL: ${{ steps.nuget_info.outputs.days_until_unlisted }}
+        run: |
+          set -euo pipefail
+          OPEN=$(gh issue list --label nuget-activity --state open --json number --jq 'length' 2>/dev/null || echo 0)
+          if (( OPEN > 0 )); then
+            echo "An activity issue is already open; nothing to do."
+            exit 0
+          fi
+
+          # gh issue create fails on a missing label, so make sure it exists.
+          gh label create nuget-activity --color FBCA04 --description "NuGet package inactivity warning" --force
+
+          NEXT_PATCH=$(echo "${VERSION%%-*}" | awk -F. '{print $1"."$2"."$3+1}')
+          BODY=$(cat <<EOF
+          ## NuGet package activity warning
+
+          **$PACKAGE_ID** has not been published for $DAYS_SINCE days.
+
+          - **Latest version:** $VERSION
+          - **Last published:** $PUBLISH_DATE
+          - **Days until day 365:** about $DAYS_UNTIL
+
+          ### Recommended action
+
+          Publish a patch release ($VERSION -> $NEXT_PATCH):
+
+          \`\`\`bash
+          bash ./scripts/Release/Release.sh $NEXT_PATCH
+          \`\`\`
+
+          ---
+          *Created automatically by the NuGet Package Activity Monitor workflow.*
+          EOF
+          )
+
+          gh issue create \
+            --title "[$PACKAGE_ID] No NuGet release for $DAYS_SINCE days" \
+            --label nuget-activity \
+            --body "$BODY"
+
+      - name: Summary
+        shell: bash
+        run: |
+          {
+            echo "### NuGet package activity: $PACKAGE_ID"
+            echo ""
+            echo "- **Latest version:** ${{ steps.nuget_info.outputs.latest_version }}"
+            echo "- **Last published:** ${{ steps.nuget_info.outputs.publish_date }}"
+            echo "- **Days since publish:** ${{ steps.nuget_info.outputs.days_since_publish }}"
+            echo "- **Needs update:** ${{ steps.nuget_info.outputs.needs_update }}"
+          } >> "$GITHUB_STEP_SUMMARY"
