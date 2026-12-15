@@ -18,7 +18,7 @@
     <PackageIcon>logo_256x256.png</PackageIcon>
     <!-- Fails pack on a breaking change against the baseline. It must be published, because restore downloads it. scripts/Release/Release.sh sets it to the newest stable version on nuget.org before tagging. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>0.1.1</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>0.1.0</PackageValidationBaselineVersion>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
