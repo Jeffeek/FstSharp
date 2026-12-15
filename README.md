@@ -6,7 +6,7 @@
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Jeffeek/FstSharp/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Jeffeek/FstSharp)
 [![NuGet](https://img.shields.io/nuget/v/FstSharp.svg)](https://www.nuget.org/packages/FstSharp)
 [![NuGet downloads](https://img.shields.io/nuget/dt/FstSharp.svg)](https://www.nuget.org/packages/FstSharp)
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 10 | 11](https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ![FstSharp overview: 1,000,000 keys in 16.5 MB, shared prefixes and suffixes, zero-allocation lookups](docs/assets/presentation.gif)
@@ -14,8 +14,6 @@
 FstSharp is a finite state transducer (FST) library for .NET. It stores a large, sorted, read-only set of byte-string keys, or a map from those keys to `ulong` values, in a compact file that you query in place: exact lookups, ordered scans, prefix and range queries, fuzzy (Levenshtein) and regex search, and streaming set operations.
 
 It has no dependencies, is Native AOT and trimming compatible, and allocates nothing on the read path.
-
-> **Status:** pre-release. The binary format and the public API may still change before 1.0.
 
 ## Contents
 
@@ -109,10 +107,10 @@ It is not a line-by-line port. The overall design and the common-input table are
 ## Install
 
 ```bash
-dotnet add package FstSharp --prerelease
+dotnet add package FstSharp
 ```
 
-Requires .NET 10.
+Requires .NET 10 or .NET 11.
 
 ## Quick start
 
@@ -323,13 +321,13 @@ Planned:
 
 ## Building from source
 
-Requires the .NET 10 SDK (see `global.json`).
+Requires the .NET 11 SDK (see `global.json`). Every project targets `net10.0` and `net11.0`; running the tests on both needs the .NET 10 and .NET 11 runtimes. Add `-f net10.0` or `-f net11.0` to use one.
 
 ```bash
 dotnet build -c Release
 dotnet test -c Release --project tests/FstSharp.Tests
 dotnet test -c Release --project tests/FstSharp.StressTests   # slow, writes a 3 GiB temp file
-dotnet run -c Release --project benchmarks/FstSharp.Benchmarks
+dotnet run -c Release -f net11.0 --project benchmarks/FstSharp.Benchmarks
 ```
 
 The binary format, node encoding and internal design are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -337,7 +335,7 @@ The binary format, node encoding and internal design are documented in [docs/ARC
 ## Releasing
 
 ```bash
-./scripts/Release/Release.sh 0.1.0-preview.1
+./scripts/Release/Release.sh 0.1.0
 ```
 
 The script checks for a clean tree, builds and tests locally, then creates the `release/<major>.<minor>.x` branch and the `v<version>` tag after confirmation, and pushes both. The tag starts the release workflow, which builds, tests, packs and publishes to nuget.org.
