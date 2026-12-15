@@ -230,9 +230,8 @@ public sealed class FstCursorTests
         var map = FstMap.Open(Build(RandomEntries(500, 3)));
         ulong expected = Sum(map);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        ulong actual = Sum(map);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        ulong actual = 0;
+        long allocated = Allocations.Min(() => actual = Sum(map));
 
         Assert.Equal(expected, actual);
         Assert.Equal(0, allocated);

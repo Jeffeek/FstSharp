@@ -1,0 +1,60 @@
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "0 2 * * 6" # Saturdays 02:00 UTC
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds to fuzz per target framework
+        type: number
+        required: true
+        default: 1800
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  # Scheduled runs have no inputs, so they fall back to 30 minutes.
+  FSTSHARP_FUZZ_SECONDS: ${{ inputs.seconds || 1800 }}
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.tfm }})
+    strategy:
+      fail-fast: false
+      matrix:
+        tfm: [net10.0, net11.0]
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      # actions/checkout cannot fetch SHA-256 repositories; switch back once it can.
+      - name: Checkout (SHA-256 repo)
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git remote set-url origin "https://github.com/${{ github.repository }}.git"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+          global-json-file: global.json
+
+      - name: Fuzz for ${{ env.FSTSHARP_FUZZ_SECONDS }}s
+        run: dotnet test -c Release -f ${{ matrix.tfm }} --project tests/FstSharp.Tests --filter-trait "Category=Fuzz"

@@ -383,15 +383,7 @@ public sealed class RegexAutomatonTests(ITestOutputHelper output)
         var automaton = new RegexAutomaton("(a|b)*c?");
         RunSearches(corpus.Map, automaton, 5);
 
-        // The minimum over attempts ignores one-off runtime allocations; a per-call allocation appears in every attempt.
-        long allocated = long.MaxValue;
-        for (int attempt = 0; attempt < 5; attempt++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            RunSearches(corpus.Map, automaton, 100);
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-
+        long allocated = Allocations.Min(() => RunSearches(corpus.Map, automaton, 100));
         Assert.Equal(0, allocated);
     }
 

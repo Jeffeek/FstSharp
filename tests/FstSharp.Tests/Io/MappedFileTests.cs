@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FstSharp.Automata;
 using FstSharp.Builder;
 using FstSharp.Collections;
@@ -348,6 +349,7 @@ public sealed class MappedFileTests
     }
 
     [Fact]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public void MappedLookupsAndStreamDoNotAllocate()
     {
         SortedDictionary<byte[], ulong> entries = RandomEntries(1000, 11);
@@ -358,9 +360,8 @@ public sealed class MappedFileTests
             {
                 using var map = FstMap.OpenFile(path);
                 ulong expected = Touch(map, keys);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                ulong actual = Touch(map, keys);
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                ulong actual = 0;
+                long allocated = Allocations.Min(() => actual = Touch(map, keys));
                 Assert.Equal(expected, actual);
                 Assert.Equal(0, allocated);
             });
@@ -370,9 +371,8 @@ public sealed class MappedFileTests
             {
                 using var set = FstSet.OpenFile(path);
                 ulong expected = Touch(set, keys);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                ulong actual = Touch(set, keys);
-                long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                ulong actual = 0;
+                long allocated = Allocations.Min(() => actual = Touch(set, keys));
                 Assert.Equal(expected, actual);
                 Assert.Equal(0, allocated);
             });
