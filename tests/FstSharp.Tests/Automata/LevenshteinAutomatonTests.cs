@@ -352,16 +352,9 @@ public sealed class LevenshteinAutomatonTests(ITestOutputHelper output)
         var automaton = new LevenshteinAutomaton(corpus.Words[500], 2);
         long expected = RunSearches(corpus.Map, automaton, 5);
 
-        // The minimum over attempts ignores one-off runtime allocations; a per-call allocation appears in every attempt.
-        long allocated = long.MaxValue;
-        for (int attempt = 0; attempt < 5; attempt++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            long actual = RunSearches(corpus.Map, automaton, 100);
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-            Assert.Equal(expected * 20, actual);
-        }
-
+        long actual = 0;
+        long allocated = Allocations.Min(() => actual = RunSearches(corpus.Map, automaton, 100));
+        Assert.Equal(expected * 20, actual);
         Assert.Equal(0, allocated);
     }
 

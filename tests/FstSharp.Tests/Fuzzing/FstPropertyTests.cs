@@ -71,6 +71,7 @@ public sealed class FstPropertyTests
     public void Map_CorruptedFileOnlyThrowsInvalidData(NonNull<byte[]>[] keys, ulong[] values, NonNull<byte[]> probe, int position, byte mask)
     {
         byte[] file = Build(Entries(keys, values));
+        // ReSharper disable once RedundantCast
         file[(int)((uint)position % (uint)file.Length)] ^= mask == 0 ? (byte)1 : mask;
 
         try
