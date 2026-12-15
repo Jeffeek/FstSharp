@@ -108,7 +108,7 @@ echo -e "${YELLOW}Commit Date:    ${WHITE}$COMMIT_DATE${NC}"
 echo ""
 echo -e "${YELLOW}Commit Message:${NC}"
 echo -e "${WHITE}  $COMMIT_MESSAGE${NC}"
-if [ -n "$(echo "$COMMIT_BODY" | tr -d '[:space:]')" ]; then
+if [ -n "${COMMIT_BODY//[[:space:]]/}" ]; then
     echo ""
     echo -e "${YELLOW}Commit Body:${NC}"
     echo "$COMMIT_BODY" | while IFS= read -r line; do
