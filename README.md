@@ -311,11 +311,10 @@ In the stress suite, 10,000,000 generated keys (12 to 24 bytes) with `ulong` val
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, Levenshtein and regex automata, streaming set operations with intersection seeking, comparison and real-corpus benchmarks, a 10M-key stress run, and full line coverage of `src/FstSharp`.
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, Levenshtein and regex automata, streaming set operations with intersection seeking, comparison and real-corpus benchmarks, a 10M-key stress run, and full line coverage of `src/FstSharp` (reported to Codecov). 823 of 826 branches are covered; the other 3 cannot run in tests: the big-endian byte swap in `FstBytes`, and two cleanup branches in `MappedFile` that need the OS to fail while mapping the file.
 
 Planned:
 
-- **Coverage:** reported to Codecov. All lines and 823 of 826 branches of `src/FstSharp` are covered. The other 3 cannot run in tests: the big-endian byte swap in `FstBytes`, and two cleanup branches in `MappedFile` that need the OS to fail while mapping the file.
 - **Build and scan speed:** current profiles show no single hotspot (about 23 ns per compiled node, about 55 ns per streamed key). Further gains likely need a different registry design rather than local tweaks.
 - **1.0:** freeze the binary format and the public API.
 
