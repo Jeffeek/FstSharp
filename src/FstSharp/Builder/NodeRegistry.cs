@@ -46,7 +46,7 @@ internal sealed class NodeRegistry
         }
 
         Cell[] cells = _cells!;
-        int row = (int)(hash % (ulong)_rows) * 2;
+        int row = Row(hash);
         if (Matches(ref cells[row], hash, isFinal, finalOutput, transitions))
         {
             address = cells[row].Address;
@@ -76,7 +76,7 @@ internal sealed class NodeRegistry
         }
 
         Cell[] cells = _cells!;
-        int row = (int)(hash % (ulong)_rows) * 2;
+        int row = Row(hash);
         Cell cell = cells[row + 1];
         cells[row + 1] = cells[row];
         if (transitions.Length <= 1)
@@ -102,6 +102,9 @@ internal sealed class NodeRegistry
         cell.Address = address;
         cells[row] = cell;
     }
+
+    // Index of the row's first cell. Multiply-high maps the hash onto [0, rows) without a 64-bit division.
+    private int Row(ulong hash) => (int)Math.BigMul(hash, (ulong)_rows, out _) * 2;
 
     // Computed once by the caller and passed to TryGet and, on a miss, Add.
     public static ulong ComputeHash(bool isFinal, ulong finalOutput, ReadOnlySpan<BuilderTransition> transitions)

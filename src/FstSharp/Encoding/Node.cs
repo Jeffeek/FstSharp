@@ -10,26 +10,23 @@ namespace FstSharp.Encoding;
 // targets by ResolveTarget and the OneTransNext guard), and Down keeps every field offset in [HeaderSize, address].
 // So single-byte reads are in range, and 8-byte loads at a field offset end before the file does because FooterSize >= 8.
 // Not a ref struct, so cursor frames can cache a decoded node; methods that read the file take it as a parameter.
+// Packed to 40 bytes because every cursor frame holds one: the single-transition kinds and AnyTrans share two slots.
 internal readonly struct Node
 {
     // measured on AMD Ryzen 9 9950X, .NET 10.0.15: scalar ties vector at n=8 and vector wins from n=16; must stay >= Vector128<byte>.Count, raise if a slower CPU says otherwise
     private const int _vectorThreshold = 16;
-    private const int _kindEmpty = 0;
-    private const int _kindOneTransNext = 1;
-    private const int _kindOneTrans = 2;
-    private const int _kindAnyTrans = 3;
+    private const byte _kindEmpty = 0;
+    private const byte _kindOneTransNext = 1;
+    private const byte _kindOneTrans = 2;
+    private const byte _kindAnyTrans = 3;
 
-    private readonly int _kind;
-    private readonly ulong _address;
-    private readonly ulong _start;
-    private readonly int _tsize;
-    private readonly int _osize;
-    private readonly ulong _outputsStart;
-    private readonly ulong _deltasStart;
-    private readonly ulong _inputsStart;
-    private readonly byte _input;
-    private readonly ulong _output;
-    private readonly ulong _target;
+    private readonly ulong _start; // AnyTrans: lowest field offset (final output, if any, starts here)
+    private readonly ulong _inputsOrOutput; // AnyTrans: inputs offset; single-transition kinds: the output
+    private readonly ulong _addressOrTarget; // AnyTrans: node address; single-transition kinds: the target
+    private readonly byte _kind;
+    private readonly byte _tsize;
+    private readonly byte _osize;
+    private readonly byte _input; // single-transition kinds only
 
     public Node(FstBytes file, ulong address)
     {
@@ -44,7 +41,6 @@ internal readonly struct Node
 
         byte state = file.At(address);
         int index = state & 0x3F;
-        _address = address;
         switch (state >> 6)
         {
             case 3:
@@ -66,9 +62,8 @@ internal readonly struct Node
                     throw Corrupt("OneTransNext has no preceding node.");
                 }
 
-                _start = start;
                 TransitionCount = 1;
-                _target = start - 1;
+                _addressOrTarget = start - 1;
                 break;
             }
 
@@ -98,10 +93,9 @@ internal readonly struct Node
                 p = Down(p, tsize);
                 ulong delta = PackedUInt.ReadUnchecked(file, p, tsize);
                 p = Down(p, osize);
-                _output = PackedUInt.ReadUnchecked(file, p, osize);
-                _start = p;
+                _inputsOrOutput = PackedUInt.ReadUnchecked(file, p, osize);
                 TransitionCount = 1;
-                _target = ResolveTarget(delta, address, p);
+                _addressOrTarget = ResolveTarget(delta, address, p);
                 break;
             }
 
@@ -127,11 +121,9 @@ internal readonly struct Node
                 }
 
                 p = Down(p, n);
-                _inputsStart = p;
+                _inputsOrOutput = p;
                 p = Down(p, n * tsize);
-                _deltasStart = p;
                 p = Down(p, n * osize);
-                _outputsStart = p;
                 if ((state & 0x40) != 0)
                 {
                     IsFinal = true;
@@ -142,9 +134,10 @@ internal readonly struct Node
                 }
 
                 _start = p;
+                _addressOrTarget = address;
                 TransitionCount = n;
-                _tsize = tsize;
-                _osize = osize;
+                _tsize = (byte)tsize;
+                _osize = (byte)osize;
                 break;
             }
         }
@@ -152,16 +145,17 @@ internal readonly struct Node
 
     public bool IsFinal { get; }
 
+    public int TransitionCount { get; }
+
     // Only a final AnyTrans node with osize > 0 stores a final output, at _start; read it on demand.
     public ulong FinalOutput(FstBytes file) => IsFinal && _osize > 0 ? PackedUInt.ReadUnchecked(file, _start, _osize) : 0;
-
-    public int TransitionCount { get; }
 
     // ReSharper disable once BadListLineBreaks
     public static bool TryLookup(FstBytes file, ulong root, ReadOnlySpan<byte> key, out ulong value)
     {
         ulong sum = 0;
         ulong address = root;
+        // A OneTransNext fast path here was measured and rejected: hits -9% at 20k, flat at 1M, misses +35-44%.
         foreach (byte t in key)
         {
             if (address == FstFormat.EmptyAddress || !Step(file, ref address, t, ref sum))
@@ -183,15 +177,19 @@ internal readonly struct Node
         if (_kind != _kindAnyTrans)
         {
             input = _input;
-            output = _output;
-            target = _target;
+            output = _inputsOrOutput;
+            target = _addressOrTarget;
             return;
         }
 
-        input = file.At(_inputsStart + (ulong)index);
-        output = PackedUInt.ReadUnchecked(file, _outputsStart + (ulong)(index * _osize), _osize);
-        ulong delta = PackedUInt.ReadUnchecked(file, _deltasStart + (ulong)(index * _tsize), _tsize);
-        target = ResolveTarget(delta, _address, _start);
+        // Layout below the inputs: deltas (n * tsize), then outputs (n * osize).
+        ulong inputs = _inputsOrOutput;
+        ulong deltas = inputs - (ulong)(TransitionCount * _tsize);
+        ulong outputs = deltas - (ulong)(TransitionCount * _osize);
+        input = file.At(inputs + (ulong)index);
+        output = PackedUInt.ReadUnchecked(file, outputs + (ulong)(index * _osize), _osize);
+        ulong delta = PackedUInt.ReadUnchecked(file, deltas + (ulong)(index * _tsize), _tsize);
+        target = ResolveTarget(delta, _addressOrTarget, _start);
     }
 
     public int LowerBound(FstBytes file, byte input)
@@ -201,7 +199,7 @@ internal readonly struct Node
             return TransitionCount == 0 || _input >= input ? 0 : 1;
         }
 
-        ReadOnlySpan<byte> inputs = file.SliceUnchecked(_inputsStart, TransitionCount);
+        ReadOnlySpan<byte> inputs = file.SliceUnchecked(_inputsOrOutput, TransitionCount);
         int low = 0;
         int high = inputs.Length;
         while (low < high)

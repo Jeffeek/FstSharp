@@ -182,6 +182,22 @@ public sealed class FstOpTests
         Check(kind, [inputs[3], inputs[0]]);
     }
 
+    // Lopsided inputs make intersection seek the large input past gaps of many keys, including seeks that run off its end.
+    [Fact]
+    public void LopsidedIntersectionMatchesOracle()
+    {
+        var random = new Random(7);
+        for (int trial = 0; trial < 100; trial++)
+        {
+            var large = new Input(RandomEntries(random, 340), random.Next(2) == 0);
+            var small = new Input(RandomEntries(random, random.Next(1, 6)), random.Next(2) == 0);
+            var tiny = new Input(RandomEntries(random, random.Next(1, 4)), random.Next(2) == 0);
+            Check("intersection", [small, large]);
+            Check("intersection", [large, small]);
+            Check("intersection", [large, tiny, small]);
+        }
+    }
+
     [Fact]
     public void NoInputsYieldNothing()
     {

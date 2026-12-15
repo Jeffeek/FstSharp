@@ -183,16 +183,17 @@ Measured with BenchmarkDotNet on an AMD Ryzen 9 9950X, .NET 10.0.15. Full tables
 
 | Operation (20,000 random keys, in memory) | Mean | Allocated |
 |---|---:|---:|
-| `TryGetValue`, hit | 30.3 ns | 0 B |
-| `TryGetValue`, miss | 24.2 ns | 0 B |
-| Full `Stream()` pass | 1.28 ms | 0 B |
+| `TryGetValue`, hit | 30 ns | 0 B |
+| `TryGetValue`, miss | 25 ns | 0 B |
+| Full `Stream()` pass | 1.08 ms | 0 B |
+| Intersection, 1,000-key set ∩ 200,000-key map | 0.28 ms | 0 B |
 
 Compared at 1,000,000 random ASCII keys (ShortRun, details in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#comparison-with-dictionary-frozendictionary-and-arraybinarysearch)):
 
 | | FstMap | Dictionary | FrozenDictionary | sorted `string[]` + BinarySearch |
 |---|---:|---:|---:|---:|
-| Hit lookup | 51.7 ns | 6.6 ns | 9.4 ns | 183 ns |
-| Resident size | 16.4 MB | 93.5 MB | 125.6 MB | 61.0 MB |
+| Hit lookup | 54 ns | 6.6 ns | 9.4 ns | 183 ns |
+| Resident size | 16.5 MB | 93.5 MB | 125.6 MB | 61.0 MB |
 
 Use a hash table when lookup speed is all that matters. Use the FST when size, memory mapping or ordered queries matter.
 
@@ -204,8 +205,8 @@ Implemented: binary format, builder, exact lookup, SIMD transition search, order
 
 Planned:
 
-- **Prefix and range scans:** streaming costs about 65 to 70 ns per key, down from about 100 ns since each cursor frame caches its decoded node. The rest is unprofiled. Suspects: the frame size (about 100 bytes with the cached node) and the automaton calls made per transition. Idea: pack `Node` tighter. Profile first.
-- **Builder:** a 20k-key build takes 6.0 ms and allocates 1.7 MB; a 1M-key build takes about 255 to 270 ms, roughly 25 ns per compiled node. A `dotnet-trace` profile spreads that over the registry probe (about a quarter), node writing and `Compile` itself, with no single hotspot. Most of the 1M build's 11.5 MB of allocations are registry cells growing their `Trans` arrays for nodes with many transitions. A flat slab of fixed-width registry slots was rejected because it would allocate about 1.4 MB up front even for tiny builds.
+- **Prefix and range scans:** streaming costs about 55 ns per key, down from about 100 ns. Each frame caches its decoded node, a last child reuses its parent's frame, and `Node` is packed to 40 bytes. A `dotnet-trace` profile now spreads the cost over `MoveNext`, node decoding (about 30%) and the common-input table, with no single hotspot.
+- **Builder:** a 20k-key build takes 5.2 ms and allocates 1.7 MB; a 1M-key build takes about 230 ms, roughly 23 ns per compiled node. A `dotnet-trace` profile spreads that over the registry probe, node writing and `Compile` itself, with no single hotspot. Most of the 1M build's 11.5 MB of allocations are registry cells growing their `Trans` arrays for nodes with many transitions. A flat slab of fixed-width registry slots was rejected because it would allocate about 1.4 MB up front even for tiny builds.
 - **Realistic benchmarks:** random tokens barely compress. Add a real corpus (word list, URLs) for size, plus time to first lookup from a file against rebuilding a `Dictionary`.
 - **100% line and branch coverage** of `src/FstSharp`, measured in CI.
 

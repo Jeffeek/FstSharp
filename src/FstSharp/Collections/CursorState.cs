@@ -53,7 +53,7 @@ internal struct CursorState<TAutomaton, TState>
         while (_depth > 0)
         {
             ref Frame frame = ref _frames![_depth - 1];
-            int length = _depth - 1;
+            int length = frame.Length;
             if (frame.Next < 0)
             {
                 // Decode once on first visit; returning to this frame reuses the cached node.
@@ -95,8 +95,26 @@ internal struct CursorState<TAutomaton, TState>
                 }
 
                 bool lower = frame.LowerTight && length < _fromLength && input == _bounds![length];
-                // ReSharper disable once BadListLineBreaks
-                Push(target, frame.Sum + output, in next, lower, upper, input);
+                SetKeyByte(length, input);
+                if (frame.Next == count)
+                {
+                    // Last transition: this frame has nothing left, so the child takes its slot instead of a new one.
+                    // Chains of single-transition nodes then walk in one frame; key bytes below the frame's length stay intact
+                    // because deeper frames only write at or past their own length.
+                    frame.Address = target;
+                    frame.Sum += output;
+                    frame.State = next;
+                    frame.Next = -1;
+                    frame.Length = length + 1;
+                    frame.LowerTight = lower;
+                    frame.UpperTight = upper;
+                }
+                else
+                {
+                    // ReSharper disable once BadListLineBreaks
+                    Push(target, frame.Sum + output, in next, lower, upper, length + 1);
+                }
+
                 descended = true;
                 break;
             }
@@ -132,8 +150,21 @@ internal struct CursorState<TAutomaton, TState>
         }
     }
 
+    private void SetKeyByte(int position, byte input)
+    {
+        if (position == _key!.Length)
+        {
+            byte[] key = ArrayPool<byte>.Shared.Rent(position * 2);
+            _key.AsSpan(0, position).CopyTo(key);
+            ArrayPool<byte>.Shared.Return(_key);
+            _key = key;
+        }
+
+        _key[position] = input;
+    }
+
     // ReSharper disable BadListLineBreaks
-    private void Push(ulong address, ulong sum, in TState state, bool lower, bool upper, byte input)
+    private void Push(ulong address, ulong sum, in TState state, bool lower, bool upper, int length)
         // ReSharper restore BadListLineBreaks
     {
         if (_depth == _frames!.Length)
@@ -144,17 +175,7 @@ internal struct CursorState<TAutomaton, TState>
             _frames = frames;
         }
 
-        int length = _depth - 1;
-        if (length == _key!.Length)
-        {
-            byte[] key = ArrayPool<byte>.Shared.Rent(length * 2);
-            _key.AsSpan(0, length).CopyTo(key);
-            ArrayPool<byte>.Shared.Return(_key);
-            _key = key;
-        }
-
-        _key[length] = input;
-        _frames[_depth++] = new Frame { Address = address, Sum = sum, State = state, Next = -1, LowerTight = lower, UpperTight = upper };
+        _frames[_depth++] = new Frame { Address = address, Sum = sum, State = state, Next = -1, Length = length, LowerTight = lower, UpperTight = upper };
     }
 
     private struct Frame
@@ -164,6 +185,7 @@ internal struct CursorState<TAutomaton, TState>
         public ulong Sum;
         public TState State;
         public int Next;
+        public int Length; // key length at this frame; frames reused for a last child make it exceed the stack depth
         public bool LowerTight;
         public bool UpperTight;
     }

@@ -77,9 +77,14 @@ public ref struct FstOpCursor : IDisposable
         }
 
         // ponytail: linear min scan is O(inputs) per key; use a binary heap if many inputs matter.
-        // ponytail: intersection steps lagging inputs one key at a time; seek them to the max key if profiles show it.
         while (!IsFinished())
         {
+            if (_kind == FstOpKind.Intersection && !AlignToMax())
+            {
+                // An input moved: the max may have risen or an input may have ended, so check again.
+                continue;
+            }
+
             int min = -1;
             for (int i = 0; i < _count; i++)
             {
@@ -167,6 +172,50 @@ public ref struct FstOpCursor : IDisposable
         {
             Advance(_values![k].Index);
         }
+    }
+
+    // Intersection only, with every input live: moves each input below the largest current key up to it.
+    // One plain step first, which is cheaper than a seek when the input lags by a key or two; a seek otherwise,
+    // so a small input intersected with a large one skips the large one's gaps instead of streaming them.
+    // Returns true when no input had to move.
+    private bool AlignToMax()
+    {
+        int max = 0;
+        for (int i = 1; i < _count; i++)
+        {
+            if (_states![i].Key.SequenceCompareTo(_states[max].Key) > 0)
+            {
+                max = i;
+            }
+        }
+
+        bool aligned = true;
+        for (int i = 0; i < _count && _liveCount == _count; i++)
+        {
+            if (i == max || _states![i].Key.SequenceCompareTo(_states[max].Key) >= 0)
+            {
+                continue;
+            }
+
+            aligned = false;
+            Advance(i);
+            if (_live![i] && _states[i].Key.SequenceCompareTo(_states[max].Key) < 0)
+            {
+                Seek(i, max);
+            }
+        }
+
+        return aligned;
+    }
+
+    // Restarts input index at the first key >= the key of input target. The two differ, so the target key buffer stays valid.
+    private void Seek(int index, int target)
+    {
+        ReadOnlySpan<byte> key = _states![target].Key;
+        _states[index].Dispose();
+        // ReSharper disable once BadListLineBreaks
+        _states[index] = new CursorState<AlwaysMatch, AlwaysMatch>(_sources![index].RootAddress, default, key, default, hasEnd: false);
+        Advance(index);
     }
 
     private void Advance(int index)
