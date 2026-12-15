@@ -230,11 +230,16 @@ public sealed class FstCursorTests
         var map = FstMap.Open(Build(RandomEntries(500, 3)));
         ulong expected = Sum(map);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        ulong actual = Sum(map);
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // The minimum over attempts ignores one-off runtime allocations; a per-call allocation appears in every attempt.
+        long allocated = long.MaxValue;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            ulong actual = Sum(map);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(expected, actual);
+        }
 
-        Assert.Equal(expected, actual);
         Assert.Equal(0, allocated);
     }
 

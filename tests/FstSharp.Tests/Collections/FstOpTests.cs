@@ -246,11 +246,16 @@ public sealed class FstOpTests
         var set = FstSet.Open(Build(RandomEntries(new Random(6), 150), false));
         int expected = Count(FstOp.Union(map, set));
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        int actual = Count(FstOp.Union(map, set));
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // The minimum over attempts ignores one-off runtime allocations; a per-call allocation appears in every attempt.
+        long allocated = long.MaxValue;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int actual = Count(FstOp.Union(map, set));
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(expected, actual);
+        }
 
-        Assert.Equal(expected, actual);
         Assert.Equal(0, allocated);
     }
 
