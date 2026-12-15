@@ -10,8 +10,9 @@ GRAY='\033[0;90m'
 WHITE='\033[0;37m'
 NC='\033[0m'
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR/../.."
+# Separate assignment so set -e aborts if git fails or this isn't a repo.
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
 
 if [ -z "${1:-}" ]; then
     echo -e "${RED}Error: Version parameter is required${NC}"
@@ -45,7 +46,8 @@ echo -e "${GREEN}Tag:            $TAG_NAME${NC}"
 echo ""
 
 echo -e "${YELLOW}Checking for uncommitted changes...${NC}"
-if [ -n "$(git status --porcelain)" ]; then
+GIT_STATUS="$(git status --porcelain)"
+if [ -n "$GIT_STATUS" ]; then
     echo -e "${RED}Error: You have uncommitted changes. Commit or stash them first.${NC}"
     echo ""
     git status --short
