@@ -36,10 +36,11 @@ fi
 
 MAJOR="${BASH_REMATCH[1]}"
 MINOR="${BASH_REMATCH[2]}"
-PRERELEASE="${BASH_REMATCH[4]}"
+PATCH="${BASH_REMATCH[3]}"
+CORE="$MAJOR.$MINOR.$PATCH"
 
-# Package validation checks each pack against this published version. The tagged commit keeps the previous
-# baseline; after tagging a stable release, the baseline moves to it in a follow-up commit on the release branch.
+# Package validation restores the baseline package from nuget.org on every restore, so the baseline must already be
+# published. Use the newest stable version below this release, and commit it right before tagging.
 CSPROJ="src/FstSharp/FstSharp.csproj"
 BASELINE_PATTERN='<PackageValidationBaselineVersion>[^<]*</PackageValidationBaselineVersion>'
 CURRENT_BASELINE="$(sed -n 's:.*<PackageValidationBaselineVersion>\([^<]*\)</PackageValidationBaselineVersion>.*:\1:p' "$CSPROJ")"
@@ -48,8 +49,24 @@ if [ -z "$CURRENT_BASELINE" ]; then
     exit 1
 fi
 
+if ! NUGET_INDEX="$(curl -fsSL https://api.nuget.org/v3-flatcontainer/fstsharp/index.json)"; then
+    echo -e "${RED}Error: Could not read the published FstSharp versions from nuget.org${NC}"
+    exit 1
+fi
+
+# Stable versions only, strictly below this release's X.Y.Z (so a prerelease of X.Y.Z also uses the last stable).
+BASELINE="$(grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' <<< "$NUGET_INDEX" | tr -d '"' | while read -r v; do
+    if [ "$v" != "$CORE" ] && [ "$(printf '%s\n%s\n' "$v" "$CORE" | sort -V | head -n 1)" = "$v" ]; then
+        echo "$v"
+    fi
+done | sort -V | tail -n 1 || true)"
+if [ -z "$BASELINE" ]; then
+    echo -e "${RED}Error: No stable FstSharp below $CORE is published on nuget.org, so there is no package validation baseline${NC}"
+    exit 1
+fi
+
 UPDATE_BASELINE=false
-if [ -z "$PRERELEASE" ] && [ "$CURRENT_BASELINE" != "$VERSION" ]; then
+if [ "$BASELINE" != "$CURRENT_BASELINE" ]; then
     UPDATE_BASELINE=true
 fi
 
@@ -59,7 +76,7 @@ TAG_NAME="v$VERSION"
 echo -e "${GREEN}Version:        $VERSION${NC}"
 echo -e "${GREEN}Branch Pattern: $BRANCH_NAME (all $MAJOR.$MINOR.* patches share this branch)${NC}"
 echo -e "${GREEN}Tag:            $TAG_NAME${NC}"
-echo -e "${GREEN}API baseline:   $CURRENT_BASELINE$([ "$UPDATE_BASELINE" = true ] && echo " (moves to $VERSION after tagging)")${NC}"
+echo -e "${GREEN}API baseline:   $BASELINE$([ "$UPDATE_BASELINE" = true ] && echo " (was $CURRENT_BASELINE)")${NC}"
 echo ""
 
 echo -e "${YELLOW}Checking for uncommitted changes...${NC}"
@@ -140,9 +157,10 @@ echo -e "${CYAN}======================================${NC}"
 echo ""
 
 echo -e "${YELLOW}This will:${NC}"
-echo -e "${GRAY}  1. Create tag '$TAG_NAME' on commit $COMMIT_HASH${NC}"
 if [ "$UPDATE_BASELINE" = true ]; then
-    echo -e "${GRAY}     then commit PackageValidationBaselineVersion $CURRENT_BASELINE -> $VERSION on '$BRANCH_NAME'${NC}"
+    echo -e "${GRAY}  1. Commit PackageValidationBaselineVersion $CURRENT_BASELINE -> $BASELINE on top of $COMMIT_HASH, and create tag '$TAG_NAME' on that commit${NC}"
+else
+    echo -e "${GRAY}  1. Create tag '$TAG_NAME' on commit $COMMIT_HASH${NC}"
 fi
 echo -e "${GRAY}  2. Push branch '$BRANCH_NAME' to origin${NC}"
 echo -e "${GRAY}  3. Push tag '$TAG_NAME' to origin${NC}"
@@ -162,16 +180,16 @@ fi
 
 echo ""
 echo -e "${YELLOW}Creating tag '$TAG_NAME'...${NC}"
-git tag -a "$TAG_NAME" -m "Release $VERSION"
-
 if [ "$UPDATE_BASELINE" = true ]; then
-    echo -e "${YELLOW}Moving the package validation baseline to $VERSION...${NC}"
+    echo -e "${YELLOW}Setting the package validation baseline to $BASELINE...${NC}"
     # -i.bak works with both GNU and BSD sed.
-    sed -i.bak "s:$BASELINE_PATTERN:<PackageValidationBaselineVersion>$VERSION</PackageValidationBaselineVersion>:" "$CSPROJ"
+    sed -i.bak "s:$BASELINE_PATTERN:<PackageValidationBaselineVersion>$BASELINE</PackageValidationBaselineVersion>:" "$CSPROJ"
     rm "$CSPROJ.bak"
     git add "$CSPROJ"
-    git commit -m "Set package validation baseline to $VERSION"
+    git commit -m "Set package validation baseline to $BASELINE"
 fi
+
+git tag -a "$TAG_NAME" -m "Release $VERSION"
 
 echo -e "${YELLOW}Pushing branch '$BRANCH_NAME' to origin...${NC}"
 git push -u origin "$BRANCH_NAME"
