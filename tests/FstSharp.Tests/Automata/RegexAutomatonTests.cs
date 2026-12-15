@@ -277,6 +277,17 @@ public sealed class RegexAutomatonTests(ITestOutputHelper output)
     [InlineData(@"\Z")]
     [InlineData(@"\G")]
     [InlineData(@"\q")]
+    [InlineData(@"\!")]
+    [InlineData(@"\9")]
+    [InlineData(@"\:")]
+    [InlineData(@"\~")]
+    [InlineData("\\é")]
+    [InlineData(@"\E")]
+    [InlineData(@"\H")]
+    [InlineData(@"\Q")]
+    [InlineData(@"\_")]
+    [InlineData(@"\g")]
+    [InlineData(@"\m")]
     public void RejectsMalformedPatterns(string pattern)
     {
         ArgumentException ex = Assert.Throws<ArgumentException>(() => new RegexAutomaton(pattern));

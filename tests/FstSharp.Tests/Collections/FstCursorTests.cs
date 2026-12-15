@@ -512,6 +512,31 @@ public sealed class FstCursorTests
         public int Accept(in int state, byte input) => state + 1;
     }
 
+    [Fact]
+    public void StreamGrowsTheFrameStackPastItsInitialSize()
+    {
+        // Keys a^i b for i = 0..40: every node on the a* spine has two transitions, so each level pushes a frame (41, past the initial 32).
+        var entries = new SortedDictionary<byte[], ulong>(Comparer<byte[]>.Create(Compare));
+        for (int i = 0; i <= 40; i++)
+        {
+            byte[] key = new byte[i + 1];
+            key.AsSpan(0, i).Fill((byte)'a');
+            key[i] = (byte)'b';
+            entries[key] = (ulong)i;
+        }
+
+        using var map = FstMap.Open(Build(entries));
+        using FstCursor<AlwaysMatch, AlwaysMatch> cursor = map.Stream();
+        foreach (KeyValuePair<byte[], ulong> entry in entries)
+        {
+            Assert.True(cursor.MoveNext());
+            Assert.Equal(entry.Key, cursor.Key.ToArray());
+            Assert.Equal(entry.Value, cursor.Value);
+        }
+
+        Assert.False(cursor.MoveNext());
+    }
+
     private sealed class Counter
     {
         public int Accepts { get; set; }

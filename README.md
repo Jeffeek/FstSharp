@@ -304,18 +304,17 @@ The short version:
 - **Against binary search, the FST wins at scale.** It is 3.4 times faster on hits at 1M keys, but 2.2 times slower at 20k keys, where the array fits in cache.
 - **Prefix scans are about 17 times slower than walking a sorted array**, because the cursor rebuilds each key. Only these two structures support ordered queries at all.
 - **Intersecting a 1,000-key set with a 200,000-key map takes 0.28 ms**, because lagging inputs seek instead of streaming.
-- These are random keys, which share few prefixes and suffixes. Real vocabularies usually compress better, but that has not been measured yet.
+- These are random keys, which share few prefixes and suffixes. Real data compresses better. For 370,105 English words the FST is 2.1 MB (5.7 bytes per key), 9 to 21 times smaller than `string[]`, `Dictionary` and `FrozenDictionary`. For 411,247 URLs it is 13.4 MB (32.7 bytes per key), 4 to 6 times smaller. Both are smaller than the raw key bytes.
+- **Startup from a file is 360 to 730 times faster.** Opening the FST and answering one lookup takes about 0.1 ms, against 42 ms (words) and 78 ms (URLs) to read the keys and rebuild a `Dictionary`.
 
 In the stress suite, 10,000,000 generated keys (12 to 24 bytes) with `ulong` values produced a 238 MB file. The build took 2.95 s, and a full verified `Stream()` pass took 1.57 s. That is a single run, not a benchmark.
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, Levenshtein and regex automata, streaming set operations with intersection seeking, comparison benchmarks, and a 10M-key stress run.
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, Levenshtein and regex automata, streaming set operations with intersection seeking, comparison and real-corpus benchmarks, a 10M-key stress run, and full line coverage of `src/FstSharp` (reported to Codecov). 823 of 826 branches are covered; the other 3 cannot run in tests: the big-endian byte swap in `FstBytes`, and two cleanup branches in `MappedFile` that need the OS to fail while mapping the file.
 
 Planned:
 
-- **Realistic benchmarks:** a real corpus (word list, URLs) for size, and time to first lookup from a file against rebuilding a `Dictionary`.
-- **Coverage:** reported to Codecov; the target is 100% line and branch coverage of `src/FstSharp`.
 - **Build and scan speed:** current profiles show no single hotspot (about 23 ns per compiled node, about 55 ns per streamed key). Further gains likely need a different registry design rather than local tweaks.
 - **1.0:** freeze the binary format and the public API.
 

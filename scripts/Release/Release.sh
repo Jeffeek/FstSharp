@@ -36,6 +36,22 @@ fi
 
 MAJOR="${BASH_REMATCH[1]}"
 MINOR="${BASH_REMATCH[2]}"
+PRERELEASE="${BASH_REMATCH[4]}"
+
+# Package validation checks each pack against this published version. The tagged commit keeps the previous
+# baseline; after tagging a stable release, the baseline moves to it in a follow-up commit on the release branch.
+CSPROJ="src/FstSharp/FstSharp.csproj"
+BASELINE_PATTERN='<PackageValidationBaselineVersion>[^<]*</PackageValidationBaselineVersion>'
+CURRENT_BASELINE="$(sed -n 's:.*<PackageValidationBaselineVersion>\([^<]*\)</PackageValidationBaselineVersion>.*:\1:p' "$CSPROJ")"
+if [ -z "$CURRENT_BASELINE" ]; then
+    echo -e "${RED}Error: No PackageValidationBaselineVersion found in $CSPROJ${NC}"
+    exit 1
+fi
+
+UPDATE_BASELINE=false
+if [ -z "$PRERELEASE" ] && [ "$CURRENT_BASELINE" != "$VERSION" ]; then
+    UPDATE_BASELINE=true
+fi
 
 BRANCH_NAME="release/$MAJOR.$MINOR.x"
 TAG_NAME="v$VERSION"
@@ -43,6 +59,7 @@ TAG_NAME="v$VERSION"
 echo -e "${GREEN}Version:        $VERSION${NC}"
 echo -e "${GREEN}Branch Pattern: $BRANCH_NAME (all $MAJOR.$MINOR.* patches share this branch)${NC}"
 echo -e "${GREEN}Tag:            $TAG_NAME${NC}"
+echo -e "${GREEN}API baseline:   $CURRENT_BASELINE$([ "$UPDATE_BASELINE" = true ] && echo " (moves to $VERSION after tagging)")${NC}"
 echo ""
 
 echo -e "${YELLOW}Checking for uncommitted changes...${NC}"
@@ -124,6 +141,9 @@ echo ""
 
 echo -e "${YELLOW}This will:${NC}"
 echo -e "${GRAY}  1. Create tag '$TAG_NAME' on commit $COMMIT_HASH${NC}"
+if [ "$UPDATE_BASELINE" = true ]; then
+    echo -e "${GRAY}     then commit PackageValidationBaselineVersion $CURRENT_BASELINE -> $VERSION on '$BRANCH_NAME'${NC}"
+fi
 echo -e "${GRAY}  2. Push branch '$BRANCH_NAME' to origin${NC}"
 echo -e "${GRAY}  3. Push tag '$TAG_NAME' to origin${NC}"
 echo -e "${GRAY}  4. Trigger the GitHub Actions release workflow (build, test, pack)${NC}"
@@ -143,6 +163,15 @@ fi
 echo ""
 echo -e "${YELLOW}Creating tag '$TAG_NAME'...${NC}"
 git tag -a "$TAG_NAME" -m "Release $VERSION"
+
+if [ "$UPDATE_BASELINE" = true ]; then
+    echo -e "${YELLOW}Moving the package validation baseline to $VERSION...${NC}"
+    # -i.bak works with both GNU and BSD sed.
+    sed -i.bak "s:$BASELINE_PATTERN:<PackageValidationBaselineVersion>$VERSION</PackageValidationBaselineVersion>:" "$CSPROJ"
+    rm "$CSPROJ.bak"
+    git add "$CSPROJ"
+    git commit -m "Set package validation baseline to $VERSION"
+fi
 
 echo -e "${YELLOW}Pushing branch '$BRANCH_NAME' to origin...${NC}"
 git push -u origin "$BRANCH_NAME"
