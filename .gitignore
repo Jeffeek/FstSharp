@@ -42,3 +42,6 @@ BenchmarkDotNet.Artifacts/
 .DS_Store
 Thumbs.db
 .claude/
+
+# Promo video workspace (local only)
+brag-output/

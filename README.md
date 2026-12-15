@@ -9,6 +9,8 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+![FstSharp overview: 1,000,000 keys in 16.5 MB, shared prefixes and suffixes, zero-allocation lookups](docs/assets/presentation.gif)
+
 FstSharp is a finite state transducer (FST) library for .NET. It stores a large, sorted, read-only set of byte-string keys, or a map from those keys to `ulong` values, in a compact file that you query in place: exact lookups, ordered scans, prefix and range queries, fuzzy (Levenshtein) and regex search, and streaming set operations.
 
 It has no dependencies, is Native AOT and trimming compatible, and allocates nothing on the read path.

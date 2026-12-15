@@ -15,9 +15,11 @@
     <PackageProjectUrl>https://github.com/Jeffeek/FstSharp</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Jeffeek/FstSharp</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PackageIcon>logo_256x256.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\docs\assets\logo_256x256.png" Pack="true" PackagePath="\" />
     <InternalsVisibleTo Include="FstSharp.Tests" />
     <InternalsVisibleTo Include="FstSharp.Benchmarks" />
   </ItemGroup>
