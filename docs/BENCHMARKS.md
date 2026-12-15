@@ -207,4 +207,7 @@ The same benchmarks before the read-path and builder work, for context:
 
 The changes: a slim lookup step with masked 8-byte reads, a decoded-node cache in each cursor frame, frame reuse for the last child, `Node` packed to 40 bytes, intersection seeking, and multiply-high row mapping in the builder registry. That last change deduplicates slightly differently from the old `%`: the 1M file grew by 0.33% (16,433,755 to 16,487,309 B) in exchange for builds about 13% faster.
 
-Measured and rejected: a fast path for single-transition nodes in the lookup loop. Hits got 9% faster at 20k, but misses got 35 to 44% slower.
+Measured and rejected:
+
+- A fast path for single-transition nodes in the lookup loop. Hits got 9% faster at 20k, but misses got 35 to 44% slower.
+- `BinaryPrimitives.ReadUInt64LittleEndian` over an 8-byte span for the masked reads, in place of `Unsafe.ReadUnaligned` with an `IsLittleEndian` check. It would remove a branch that never runs on little-endian hardware, but in an A/B run with 15 iterations, misses got 33% slower (21.8 to 28.9 ns, errors under 1 ns). Hits did not change beyond noise.

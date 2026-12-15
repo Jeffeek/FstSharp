@@ -79,10 +79,10 @@ internal sealed class NodeRegistry
         int row = Row(hash);
         Cell cell = cells[row + 1];
         cells[row + 1] = cells[row];
-        if (transitions.Length <= 1)
+        if (transitions.Length == 1)
         {
             // Kept inline so the common single-transition node never touches a separate array (a cache miss per Add).
-            cell.First = transitions.Length == 1 ? transitions[0] : default;
+            cell.First = transitions[0];
         }
         else
         {

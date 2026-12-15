@@ -1,3 +1,4 @@
+using FstSharp.Automata;
 using FstSharp.Collections;
 using FstSharp.Encoding;
 
@@ -26,5 +27,12 @@ public sealed class CorruptReadTests
         FstFormat.WriteFooter(file.AsSpan(FstFormat.HeaderSize + 1), 1, FstFormat.HeaderSize, 0);
         var map = FstMap.Open(file);
         Assert.Throws<InvalidDataException>(() => map.ContainsKey([0x00]));
+
+        // Cursors decode through the Node constructor, not the lookup step.
+        Assert.Throws<InvalidDataException>(() =>
+        {
+            using FstCursor<AlwaysMatch, AlwaysMatch> cursor = map.Stream();
+            cursor.MoveNext();
+        });
     }
 }
