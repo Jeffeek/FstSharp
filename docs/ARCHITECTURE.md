@@ -2,7 +2,14 @@
 
 ## Binary format v1
 
-All integers are little-endian. N is the file length; offsets are from the start of the file.
+This section is the complete specification: a reader written from it alone reads every FstSharp file. All integers are little-endian. N is the file length; offsets are from the start of the file.
+
+### Stability
+
+- Format v1 is frozen from 1.0. Any change to the layout bumps the header `version`, and readers keep reading v1 files.
+- Readers reject every version other than the ones they know, and every unknown flag bit, so an old reader never misreads a newer file.
+- `tests/FstSharp.Tests/Golden/` holds a v1 map and a v1 set. The tests read both back and check that the builder reproduces them byte for byte with `registryRows: 0`. Do not regenerate them; a new version gets its own files next to them.
+- Only exact minimization (`registryRows: 0`) is locked. The default bounded registry may produce different, equally valid, bytes in a later release.
 
 ### File layout
 
@@ -30,6 +37,8 @@ Minimum file size is 28 (empty body).
 | N - 12 | rootAddr | u64 | 0 (EMPTY) or in [8, N - 20) |
 | N - 4 | crc32c | u32 | CRC32C over bytes [0, N - 4) |
 
+`keyCount` is informational: readers report it but do not check it against the body. A file with no keys has a non-final AnyTrans root with no transitions. A file whose only key is the empty key, with value 0, has rootAddr 0.
+
 CRC32C is Castagnoli, init 0xFFFFFFFF, final xor 0xFFFFFFFF, unmasked (check value of `123456789` is 0xE3069283). The writer computes it over [0, N - 4); it is checked only by an explicit `Verify()`. Opening a file is O(1).
 
 ### Addresses
@@ -42,6 +51,17 @@ CRC32C is Castagnoli, init 0xFFFFFFFF, final xor 0xFFFFFFFF, unmasked (check val
 
 A 256-entry rank table orders bytes by frequency. A byte's index is rank + 1 if rank < 63, else 0. Indices 1..63 live in the low 6 bits of the state byte. Index 0 means the raw input byte is stored explicitly in the byte just below the state byte (`[input?]` below).
 
+A reader needs only the 63 common bytes. Index i (1..63) stands for this byte:
+
+| Indices | Bytes (hex) | As ASCII |
+|---|---|---|
+| 1-16 | 74 65 2F 6F 61 73 72 69 70 63 6E 77 2E 68 6C 6D | `t e / o a s r i p c n w . h l m` |
+| 17-32 | 2D 64 75 30 31 32 67 3D 3A 62 66 33 79 35 26 5F | `- d u 0 1 2 g = : b f 3 y 5 & _` |
+| 33-48 | 34 76 39 36 37 38 6B 25 3F 78 43 44 41 53 46 49 | `4 v 9 6 7 8 k % ? x C D A S F I` |
+| 49-63 | 42 45 6A 50 54 7A 52 4E 4D 2B 4C 4F 71 48 47 | `B E j P T z R N M + L O q H G` |
+
+The full table is `CommonInputs.Bytes` in `src/FstSharp/Encoding/CommonInputs.cs`. A reader accepts index 0 with an explicit byte for any input, including a common one.
+
 ### Pack byte
 
 | Bits | Name | Meaning |
@@ -49,8 +69,9 @@ A 256-entry rank table orders bytes by frequency. A byte's index is rank + 1 if 
 | 7..4 | tsize | delta width in bytes, 0..8 |
 | 3..0 | osize | output width in bytes, 0..8 |
 
-- osize 0: no outputs are stored; all outputs are 0.
-- tsize 0 is legal only in OneTrans and means the target is EMPTY.
+- osize 0: no outputs are stored; all outputs are 0. A set file (HasOutputs = 0) uses osize 0 everywhere.
+- tsize 0 is legal only in OneTrans and means the target is EMPTY. AnyTrans needs tsize 1..8.
+- Packed integers are unsigned, little-endian, `width` bytes long; width 0 is the value 0.
 
 ### Deltas
 
@@ -70,6 +91,22 @@ Fields are listed LOW -> HIGH address; the state byte is always last.
 - OneTrans: never final, one transition.
 - AnyTrans: used for final nodes, n == 0, or n >= 2. F = final. finalOutput is present iff F and osize > 0. Outputs, deltas and inputs are in ascending input order; inputs are contiguous.
 - AnyTrans count: c = n when n is 1..63. Otherwise c = 0 and a count byte v sits between pack and state, with n = (v == 1 ? 256 : v).
+
+To decode a node, read the state byte at its address, then walk down: the optional input or count byte, the pack byte, then the fields in the order above from high to low. OneTransNext has no pack byte.
+
+### Keys and values
+
+A key is the sequence of transition inputs from the root. It is in the FST when the walk consumes every byte and ends on a final node: EMPTY or an AnyTrans with F set. Its value is the sum of the outputs of the transitions on the path plus that node's final output. Sums never overflow, because the builder only splits each value across its path. A missing transition means the key is absent.
+
+### Writer choices
+
+Readers accept any file that follows the rules above. To produce the same bytes as FstSharp, a writer also:
+
+- writes children before parents, in the order the incremental builder finishes them;
+- uses the common index whenever the byte has one;
+- uses OneTransNext for a non-final node with one transition whose output is 0 and whose target is the node written just before it, OneTrans for any other non-final single transition, and AnyTrans otherwise;
+- picks the smallest osize that fits every output (and the final output) of the node, and the smallest tsize that fits every delta;
+- writes EMPTY (address 0) for a final node with no transitions and final output 0, instead of writing a node.
 
 ### Transition lookup (AnyTrans)
 
@@ -99,6 +136,8 @@ All of the following throw `InvalidDataException`; readers never perform an out-
 - bad magic, version != 1, or any unknown flag bit;
 - rootAddr not 0 and not in [8, N - 20);
 - any node field reaching below offset 8 (into the header);
+- a pack width above 8, or tsize 0 in AnyTrans;
+- a OneTransNext with no node below it;
 - any transition target >= the node's start offset.
 
 The full CRC check runs only in an explicit `Verify()`.
@@ -137,7 +176,7 @@ Internal design of `FstCursor<TAutomaton, TState>`; the user-facing API is in th
 - Intersection seek: before the min scan, every input below the largest current key takes one plain step, which is cheap when it lags by a key or two. If it is still behind, it restarts as a `StreamFrom(max key)` traversal. A small input intersected with a large one then skips the large one's gaps instead of streaming them.
 - Not included: per-input ranges or automata.
 
-### Builder and registry (later slices)
+### Builder and registry
 
 - Daciuk-style incremental construction with a stack of unfinished nodes for the current key prefix.
 - Outputs are `ulong`. A shared prefix keeps the min of the outputs along it; the remainder is pushed down to later transitions or the final output.

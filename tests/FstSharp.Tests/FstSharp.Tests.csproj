@@ -12,4 +12,7 @@
     <ProjectReference Include="..\..\src\FstSharp\FstSharp.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Golden\*.fst" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
