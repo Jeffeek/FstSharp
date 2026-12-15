@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="136" y1="256" x2="392" y2="256">
+      <stop offset="0" stop-color="#1E3A8A"/>
+      <stop offset=".52" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(256 256) scale(1.27) translate(-256 -256)">
+    <g stroke="url(#flow)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M120 226C184 226 197 174 248 174C304 174 314 282 381 282"/>
+      <path d="M136.5 246C184 246 201 216 250 216C306 216 318 244 371 247"/>
+      <path d="M136.5 266C184 266 201 296 250 296C306 296 318 268 371 265"/>
+      <path d="M120 286C184 286 197 338 248 338C304 338 314 230 381 230"/>
+    </g>
+    <g stroke="url(#flow)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M252 166L260 174L252 182"/>
+      <path d="M252 208L260 216L252 224"/>
+      <path d="M252 288L260 296L252 304"/>
+      <path d="M252 330L260 338L252 346"/>
+    </g>
+    <circle cx="104" cy="256" r="34" fill="#fff" stroke="#1E3A8A" stroke-width="9"/>
+    <circle cx="104" cy="256" r="9" fill="#1E3A8A"/>
+    <path d="M448 256Q450 256 449 258L429 292Q427 295 424 295H392Q389 295 387 292L367 258Q365 256 367 253L387 220Q389 217 392 217H424Q427 217 429 220Z" fill="#fff" stroke="#1E3A8A" stroke-width="10" stroke-linejoin="round"/>
+    <path transform="translate(1.5 0)" d="M433 256Q435 256 434 258L419 283Q418 285 415 285H397Q394 285 393 282L378 258Q377 256 378 254L393 230Q394 227 397 227H415Q418 227 419 230Z" fill="#1E3A8A"/>
+  </g>
+</svg>

@@ -23,16 +23,17 @@ env:
 
 jobs:
   build:
-    name: Build and test (${{ matrix.rid }})
+    name: Build and test (${{ matrix.platform.rid }}, ${{ matrix.tfm }})
     if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
-        include:
+        platform:
           - { os: ubuntu-24.04, rid: linux-x64, exe: "" }
           - { os: windows-latest, rid: win-x64, exe: .exe }
           - { os: macos-latest, rid: osx-arm64, exe: "" }
-    runs-on: ${{ matrix.os }}
+        tfm: [net10.0, net11.0]
+    runs-on: ${{ matrix.platform.os }}
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -52,14 +53,15 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
+          dotnet-version: 11.0.x
           global-json-file: global.json
 
       - run: dotnet restore
-      - run: dotnet build -c Release --no-restore
+      - run: dotnet build -c Release --no-restore -f ${{ matrix.tfm }}
 
       - name: Test with coverage
         run: >
-          dotnet test -c Release --no-build --project tests/FstSharp.Tests
+          dotnet test -c Release --no-build -f ${{ matrix.tfm }} --project tests/FstSharp.Tests
           --results-directory "${{ github.workspace }}/artifacts/test-results"
           --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
 
@@ -68,19 +70,23 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           directory: ${{ github.workspace }}/artifacts/test-results
-          flags: ${{ matrix.rid }}
+          flags: ${{ matrix.platform.rid }}-${{ matrix.tfm }}
           fail_ci_if_error: false
 
       - name: Publish AOT smoke
-        run: dotnet publish tests/FstSharp.AotSmoke -c Release -r ${{ matrix.rid }} -p:PublishAot=true -p:TreatWarningsAsErrors=true -o aot-out
+        run: dotnet publish tests/FstSharp.AotSmoke -c Release -f ${{ matrix.tfm }} -r ${{ matrix.platform.rid }} -p:PublishAot=true -p:TreatWarningsAsErrors=true -o aot-out
 
       - name: Run AOT smoke
         shell: bash
-        run: ./aot-out/FstSharp.AotSmoke${{ matrix.exe }}
+        run: ./aot-out/FstSharp.AotSmoke${{ matrix.platform.exe }}
 
   stress:
-    name: Stress tests
+    name: Stress tests (${{ matrix.tfm }})
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        tfm: [net10.0, net11.0]
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (audit outbound calls)
@@ -101,6 +107,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
+          dotnet-version: 11.0.x
           global-json-file: global.json
 
-      - run: dotnet test -c Release --project tests/FstSharp.StressTests --filter-trait "Category=Stress"
+      - run: dotnet test -c Release -f ${{ matrix.tfm }} --project tests/FstSharp.StressTests --filter-trait "Category=Stress"
