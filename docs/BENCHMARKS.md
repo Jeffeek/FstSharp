@@ -8,8 +8,9 @@ This page shows where FstSharp is fast, where it is slow, and how reliable each 
 
 | Strength | Evidence |
 |---|---|
-| Small resident size | 1M keys: 16.5 MB, against 61.0 MB for a sorted `string[]` and 93.5 to 125.6 MB for the hash tables. |
+| Small resident size | 1M random keys: 16.5 MB, against 61.0 MB for a sorted `string[]` and 93.5 to 125.6 MB for the hash tables. 370,105 English words: 2.1 MB, against 19.2 MB and 30.1 to 45.0 MB. |
 | No heap cost when memory-mapped | The file is the structure, and opening it does not deserialize anything. |
+| Fast startup from a file | 370,105 English words: open plus first lookup takes 0.10 ms, against 40 ms to read the list and rebuild a `Dictionary`. |
 | Lookups that scale with key count better than binary search | At 1M keys, hits take 54 ns against 183 ns for `Array.BinarySearch`. |
 | Ordered, fuzzy and regex queries with no allocations | Levenshtein distance 1 over 20,000 words: 11.6 us. Distance 2: 114 us. |
 | Lopsided set operations | 1,000-key set intersected with a 200,000-key map: 0.28 ms. |
@@ -40,7 +41,7 @@ Job=ShortRun IterationCount=3 LaunchCount=1 WarmupCount=3
 Read them with these caveats:
 
 - **ShortRun is noisy.** Three iterations give wide error bars, sometimes larger than the mean, and the same code moves by 10 to 15% between runs. Treat the numbers as rough ratios, not exact timings. The Error column is shown wherever it matters.
-- **Random keys are close to the worst case for size.** Random tokens share few prefixes and suffixes, so they compress poorly. Real vocabularies (words, URLs, paths) should compress better, but that has not been measured yet.
+- **Random keys are close to the worst case for size.** Random tokens share few prefixes and suffixes, so they compress poorly: 16.5 bytes per key at 1M. An English word list takes 5.7 bytes per key (see [Real corpus](#real-corpus-english-word-list)). URLs and paths have not been measured yet.
 - **Everything is in memory and warm.** Memory-mapped files on a cold page cache add page-fault cost that these benchmarks do not include.
 - **Encoding is excluded.** FST probes are pre-encoded UTF-8; the baselines use `string` keys. A caller that starts from `string` pays the encoding cost on top.
 
@@ -83,6 +84,39 @@ What this shows:
 - **Scaling:** `BinarySearch` slows as cache misses grow. At 20k it is 2.2 times faster than the FST on hits; at 1M the FST is 3.4 times faster on hits and 5.4 times faster on misses.
 - **Prefix scans:** a sorted array is about 17 times faster, but it has to stay on the heap. The hash tables cannot answer the question at all.
 - **Build:** at 20k keys the FST build is dominated by the fixed cost of the 10,000-row node registry. At 1M it is 3 times slower than `Dictionary` and 1.3 times slower than `ToFrozenDictionary`.
+
+## Real corpus: English word list
+
+`CorpusBenchmarks`: the [dwyl/english-words](https://github.com/dwyl/english-words) `words_alpha.txt` list, 370,105 distinct lowercase a-z words (9.4 bytes on average), pinned to commit `20f5cc9` and checked by SHA-256. The list is downloaded to the temp folder on the first run. Values are each word's index in sorted order. Hit is the mean per lookup over 1,024 probes. The load benchmarks start from files on disk: the FST side memory-maps a prebuilt file with `OpenFile` and does one lookup; the baselines read the text file, fill a `Dictionary` (and freeze it for `FrozenDictionary`), and do one lookup. The OS file cache is warm after the first iteration, so neither side pays for disk reads.
+
+Size, from the file lengths and the `GC.GetTotalMemory(true)` delta while building each baseline. The string-based sizes include the key strings.
+
+| | Size | Per key | Against FST |
+|---|---:|---:|---:|
+| FST file | 2.10 MB | 5.7 B | 1.0x |
+| Raw key bytes | 3.49 MB | 9.4 B | 1.7x |
+| Text file (CRLF) | 4.23 MB | 11.4 B | 2.0x |
+| string[] | 19.2 MB | 51.9 B | 9.2x |
+| Dictionary | 30.1 MB | 81.3 B | 14.4x |
+| FrozenDictionary | 45.0 MB | 121.5 B | 21.4x |
+
+Time:
+
+| Method | Mean | Error | Allocated |
+|---|---:|---:|---:|
+| FstHit | 52.8 ns | 15.7 ns | 0 |
+| DictionaryHit | 5.3 ns | 1.1 ns | 0 |
+| FrozenHit | 6.3 ns | 1.7 ns | 0 |
+| FstOpenFirstLookup | 0.10 ms | 0.07 ms | 584 B |
+| DictionaryLoadFirstLookup | 40.3 ms | 55.2 ms | 52.6 MB |
+| FrozenLoadFirstLookup | 53.7 ms | 32.4 ms | 87.7 MB |
+
+What this shows:
+
+- **Size:** real words compress far better than random tokens, at 5.7 bytes per key against 16.5. The FST, values included, is 60% of the raw key bytes alone and 9 to 21 times smaller than the managed structures.
+- **Startup:** opening the file and answering the first lookup is about 400 times faster than rebuilding a `Dictionary` and about 530 times faster than a `FrozenDictionary`, and it allocates 584 B instead of 53 to 88 MB.
+- **Exact lookup:** the same picture as with random keys. The hash tables are 8 to 10 times faster.
+- The load errors are wide (137% for `Dictionary`). Treat them as "tens of milliseconds" against "about 0.1 ms".
 
 ## Map lookup and streaming
 

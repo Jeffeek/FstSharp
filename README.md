@@ -304,17 +304,18 @@ The short version:
 - **Against binary search, the FST wins at scale.** It is 3.4 times faster on hits at 1M keys, but 2.2 times slower at 20k keys, where the array fits in cache.
 - **Prefix scans are about 17 times slower than walking a sorted array**, because the cursor rebuilds each key. Only these two structures support ordered queries at all.
 - **Intersecting a 1,000-key set with a 200,000-key map takes 0.28 ms**, because lagging inputs seek instead of streaming.
-- These are random keys, which share few prefixes and suffixes. Real vocabularies usually compress better, but that has not been measured yet.
+- These are random keys, which share few prefixes and suffixes. On a real English word list (370,105 words) the FST is 2.1 MB, or 5.7 bytes per key. That is smaller than the raw key bytes and 9 to 21 times smaller than `string[]`, `Dictionary` and `FrozenDictionary`.
+- **Startup from a file is about 400 times faster.** Opening that word list's FST and answering one lookup takes 0.10 ms, against 40 ms to read the text file and rebuild a `Dictionary`.
 
 In the stress suite, 10,000,000 generated keys (12 to 24 bytes) with `ulong` values produced a 238 MB file. The build took 2.95 s, and a full verified `Stream()` pass took 1.57 s. That is a single run, not a benchmark.
 
 ## Roadmap
 
-Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, Levenshtein and regex automata, streaming set operations with intersection seeking, comparison benchmarks, and a 10M-key stress run.
+Implemented: binary format, builder, exact lookup, SIMD transition search, ordered cursors, memory mapping, concurrent reads, corruption checks, Levenshtein and regex automata, streaming set operations with intersection seeking, comparison and real-corpus benchmarks, and a 10M-key stress run.
 
 Planned:
 
-- **Realistic benchmarks:** a real corpus (word list, URLs) for size, and time to first lookup from a file against rebuilding a `Dictionary`.
+- **More corpora:** the English word list is measured. URLs and paths are not yet.
 - **Coverage:** reported to Codecov; the target is 100% line and branch coverage of `src/FstSharp`.
 - **Build and scan speed:** current profiles show no single hotspot (about 23 ns per compiled node, about 55 ns per streamed key). Further gains likely need a different registry design rather than local tweaks.
 - **1.0:** freeze the binary format and the public API.
