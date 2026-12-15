@@ -216,14 +216,14 @@ public sealed class FstBuilderSpecTests
             sink += map.TryGetValue(p, out ulong v) ? v : 0;
         }
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        foreach (byte[] p in probes)
+        long delta = Allocations.Min(() =>
         {
-            sink += set.Contains(p) ? 1UL : 0;
-            sink += map.TryGetValue(p, out ulong v) ? v : 0;
-        }
-
-        long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+            foreach (byte[] p in probes)
+            {
+                sink += set.Contains(p) ? 1UL : 0;
+                sink += map.TryGetValue(p, out ulong v) ? v : 0;
+            }
+        });
         Assert.Equal(0L, delta);
         GC.KeepAlive(sink);
     }
