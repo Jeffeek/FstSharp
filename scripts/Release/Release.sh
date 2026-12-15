@@ -113,8 +113,9 @@ fi
 
 echo ""
 echo -e "${YELLOW}Building and running unit tests locally before tagging...${NC}"
-dotnet build -c Release --nologo -v quiet
-dotnet test -c Release --no-build --project tests/FstSharp.Tests
+# The csproj may still name an unpublished baseline until the commit below, so build against the chosen one.
+dotnet build -c Release --nologo -v quiet -p:PackageValidationBaselineVersion="$BASELINE"
+dotnet test -c Release --no-build --project tests/FstSharp.Tests -p:PackageValidationBaselineVersion="$BASELINE"
 
 echo ""
 echo -e "${CYAN}======================================${NC}"
