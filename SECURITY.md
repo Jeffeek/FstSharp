@@ -6,7 +6,8 @@ Security fixes go to the latest minor release line. Older lines and prereleases 
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 1.0.x | Yes |
+| 0.1.x | No |
 | < 0.1.0, prereleases | No |
 
 ## Reporting a vulnerability
