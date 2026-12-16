@@ -324,7 +324,6 @@ Implemented: binary format, builder, exact lookup, SIMD transition search, order
 Planned:
 
 - **Build and scan speed:** current profiles show no single hotspot (about 23 ns per compiled node, about 55 ns per streamed key). Further gains likely need a different registry design rather than local tweaks.
-- **1.0:** freeze the binary format and the public API.
 
 ## Building from source
 
