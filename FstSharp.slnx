@@ -21,4 +21,7 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/FstSharp.Benchmarks/FstSharp.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/FstSharp.Examples/FstSharp.Examples.csproj" />
+  </Folder>
 </Solution>
