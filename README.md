@@ -266,6 +266,14 @@ while (op.MoveNext())
 
 `Values` lists `(Index, Value)` for each input that holds the key, in input order; set inputs report 0. Reduce it however you need. Like `Key`, it is valid only until the next `MoveNext()`. To save the result, insert each key into an `FstBuilder`.
 
+### Runnable example
+
+[examples/FstSharp.Examples](examples/FstSharp.Examples) is a console app that walks through every feature above, plus a custom `IAutomaton<TState>`, file round-tripping and error handling:
+
+```bash
+dotnet run --project examples/FstSharp.Examples -f net10.0
+```
+
 ## Lifetime and threading
 
 - An instance from `OpenFile` owns a memory map and must be disposed. Dispose all cursors first, and do not dispose while another thread is still reading.
